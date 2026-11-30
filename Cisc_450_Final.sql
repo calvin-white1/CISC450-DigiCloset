@@ -50,10 +50,11 @@ CREATE TABLE "Usage" (
 );
 
 CREATE TABLE "Clothing" (
-  "Clothing_ID" INT,
-  "Type" TEXT,
-  "Color" TEXT,
-  "Material" TEXT,
+  "Clothing_ID" INT GENERATED ALWAYS AS IDENTITY (START WITH 1000000)
+   CHECK ("Clothing_ID" >= 1000000),
+  "Type" TEXT NOT NULL CHECK (length(trim("Type")) > 0),
+  "Color" TEXT NOT NULL CHECK (length(trim("Color")) > 0),
+  "Material" TEXT NOT NULL CHECK (length(trim("Color")) > 0),
   PRIMARY KEY ("Clothing_ID")
 );
 
