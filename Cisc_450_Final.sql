@@ -54,8 +54,11 @@ CREATE TABLE "Clothing" (
    CHECK ("Clothing_ID" >= 1000000),
   "Type" TEXT NOT NULL CHECK (length(trim("Type")) > 0),
   "Color" TEXT NOT NULL CHECK (length(trim("Color")) > 0),
-  "Material" TEXT NOT NULL CHECK (length(trim("Color")) > 0),
-  PRIMARY KEY ("Clothing_ID")
+  "Material" TEXT NOT NULL CHECK (length(trim("Material")) > 0),
+  "Closet_ID" INT NOT NULL,
+  PRIMARY KEY ("Clothing_ID"),
+  CONSTRAINT "FK_Clothing_Closet_ID"
+  FOREIGN KEY ("Closet_ID") REFERENCES "Closet"("Closet_ID")
 );
 
 CREATE TABLE "Wearing" (
