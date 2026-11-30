@@ -2,7 +2,8 @@
 CREATE TABLE "Users" (
   "userName" Varchar(20) NOT NULL UNIQUE
   CHECK (length("userName") > 4 and ("userName" NOT LIKE '% %')),
-  "email" TEXT NOT NULL UNIQUE,
+  "email" TEXT NOT NULL UNIQUE
+  CHECK ("email" LIKE '%_@_%._%'),
   "password" TEXT NOT NULL Check (LENGTH("password") >= 8),
   "user_ID" INT GENERATED ALWAYS AS IDENTITY (START WITH 1000000)
    CHECK ("user_ID" >= 1000000),
@@ -62,9 +63,12 @@ CREATE TABLE "Clothing" (
 );
 
 CREATE TABLE "Wearing" (
-  "Wear_ID" INT,
-  "Outfit_ID" INT,
-  "Clothing_ID" INT,
-  PRIMARY KEY ("Wear_ID")
+  "Outfit_ID"   INT NOT NULL,
+  "Clothing_ID" INT NOT NULL,
+  "Closet_ID"   INT NOT NULL,
+  PRIMARY KEY ("Outfit_ID", "Clothing_ID"),
+  FOREIGN KEY ("Outfit_ID", "Closet_ID")
+    REFERENCES "Outfits"("Outfit_ID", "Closet_ID"),
+  FOREIGN KEY ("Clothing_ID", "Closet_ID")
+    REFERENCES "Clothing"("Clothing_ID", "Closet_ID")
 );
-
