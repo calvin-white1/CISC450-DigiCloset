@@ -37,11 +37,13 @@ CREATE TABLE "Outfits" (
 );
 
 CREATE TABLE "Usage" (
-  "usage_ID" INT,
-  "activity_ID" INT,
-  "outfit_ID" INT,
-  "Date_worn" DATE,
+  "usage_ID" INT GENERATED ALWAYS AS IDENTITY (START WITH 1000000)
+   CHECK ("usage_ID" >= 1000000),
+  "outfit_ID" INT NOT NULL,
+  "Date_worn" DATE NOT NULL DEFAULT CURRENT_DATE
+  CHECK ("Date_worn" <= CURRENT_DATE),
   PRIMARY KEY ("usage_ID"),
+  UNIQUE ("outfit_ID", "Date_worn"),
   CONSTRAINT "FK_Usage_outfit_ID"
     FOREIGN KEY ("outfit_ID")
       REFERENCES "Outfits"("Outfit_ID")
