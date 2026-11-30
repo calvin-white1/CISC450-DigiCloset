@@ -26,9 +26,11 @@ CREATE TABLE "Closet" (
 CREATE TABLE "Outfits" (
   "Outfit_ID" INT GENERATED ALWAYS AS IDENTITY (START WITH 1000000)
    CHECK ("Outfit_ID" >= 1000000),
-  "outfit_name" TEXT,
-  "Closet_ID" INT,
+  "outfit_name" Varchar(20) NOT NULL 
+  CHECK (length(trim("outfit_name")) > 0),
+  "Closet_ID" INT NOT NULL,
   PRIMARY KEY ("Outfit_ID"),
+  UNIQUE ("Closet_ID", "outfit_name"),
   CONSTRAINT "FK_Outfits_Closet_ID"
     FOREIGN KEY ("Closet_ID")
       REFERENCES "Closet"("Closet_ID")
