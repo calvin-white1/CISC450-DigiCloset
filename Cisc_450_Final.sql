@@ -1,8 +1,11 @@
+-- SQLBook: Code
 CREATE TABLE "Users" (
-  "userName" TEXT NOT NULL,
-  "email" TEXT NOT NULL,
-  "password" TEXT,
-  "user_ID" INT GENERATED ALWAYS AS IDENTITY (START WITH 1000000),
+  "userName" Varchar(20) NOT NULL UNIQUE
+  CHECK (length("userName") > 4 and ("userName" NOT LIKE '% %')),
+  "email" TEXT NOT NULL UNIQUE,
+  "password" TEXT NOT NULL Check (LENGTH("password") >= 8),
+  "user_ID" INT GENERATED ALWAYS AS IDENTITY (START WITH 1000000)
+   CHECK ("user_ID" >= 1000000),
   PRIMARY KEY ("user_ID")
 );
 
