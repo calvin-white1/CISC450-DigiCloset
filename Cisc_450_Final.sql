@@ -1,8 +1,8 @@
 CREATE TABLE "Users" (
-  "userName" TEXT,
-  "email" TEXT,
+  "userName" TEXT NOT NULL,
+  "email" TEXT NOT NULL,
   "password" TEXT,
-  "user_ID" INT,
+  "user_ID" INT GENERATED ALWAYS AS IDENTITY (START WITH 1000000),
   PRIMARY KEY ("user_ID")
 );
 
