@@ -1,0 +1,55 @@
+CREATE TABLE "Users" (
+  "userName" TEXT,
+  "email" TEXT,
+  "password" TEXT,
+  "user_ID" INT,
+  PRIMARY KEY ("user_ID")
+);
+
+CREATE TABLE "Closet" (
+  "Closet_ID" INT,
+  "user_ID" INT,
+  "Size" INT,
+  "Closet_name" TEXT,
+  PRIMARY KEY ("Closet_ID"),
+  CONSTRAINT "FK_Closet_Closet_ID"
+    FOREIGN KEY ("user_ID")
+      REFERENCES "Users"("user_ID")
+);
+
+CREATE TABLE "Outfits" (
+  "Outfit_ID" INT,
+  "outfit_name" TEXT,
+  "Closet_ID" INT,
+  PRIMARY KEY ("Outfit_ID"),
+  CONSTRAINT "FK_Outfits_Closet_ID"
+    FOREIGN KEY ("Closet_ID")
+      REFERENCES "Closet"("Closet_ID")
+);
+
+CREATE TABLE "Usage" (
+  "usage_ID" INT,
+  "activity_ID" INT,
+  "outfit_ID" INT,
+  "Date_worn" DATE,
+  PRIMARY KEY ("usage_ID"),
+  CONSTRAINT "FK_Usage_outfit_ID"
+    FOREIGN KEY ("outfit_ID")
+      REFERENCES "Outfits"("Outfit_ID")
+);
+
+CREATE TABLE "Clothing" (
+  "Clothing_ID" INT,
+  "Type" TEXT,
+  "Color" TEXT,
+  "Material" TEXT,
+  PRIMARY KEY ("Clothing_ID")
+);
+
+CREATE TABLE "Wearing" (
+  "Wear_ID" INT,
+  "Outfit_ID" INT,
+  "Clothing_ID" INT,
+  PRIMARY KEY ("Wear_ID")
+);
+
