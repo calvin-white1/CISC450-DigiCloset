@@ -1,0 +1,1 @@
+BUCKET = "clothing-images"
