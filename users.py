@@ -3,27 +3,60 @@ from db import get_connection
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
+
+class User:
+    def __init__(self, user_id, username, email):
+        self.user_id = user_id
+        self.username = username
+        self.email = email
+
 ph = PasswordHasher()   
 
 
-def create_user(userName,password, email):
-    email = email.strip().lower()   # normalize: remove spaces, lowercase
-    validate_password(password)  # Validate the password
-    validate_email(email)  # Validate the email
-    validate_username(userName)  # Validate the username
+def create_user(userName, password, email):
+    """Create a new user, store a hashed password, and return a User object.
 
-    if(email_exists(email)):
+    Raises ValueError if any input is invalid or the email/username is taken.
+    """
+    # Normalize input so " Bob@Email.com " and "bob@email.com" count as the same
+    email = email.strip().lower()
+    userName = userName.strip()
+
+    # Validate input before touching the database (each raises ValueError on failure)
+    validate_password(password)
+    validate_email(email)
+    validate_username(userName)
+
+    # Check for duplicates to give a friendly error message.
+    # Note: UNIQUE constraints in the schema are the real guarantee against duplicates.
+    if email_exists(email):
         raise ValueError("Email already exists")
-    if(userName_exists(userName)):
+    if userName_exists(userName):
         raise ValueError("Username already exists")
-    
-    hashed_password = ph.hash(password) #hash the password using argon2
-    conn = get_connection() #establish a connection to the database
-    cursor = conn.cursor() #create a cursor object to execute SQL queries
-    cursor.execute('INSERT INTO "Users" ("userName", "password", "email") VALUES (%s, %s, %s)', (userName, hashed_password, email)) #execute an SQL query to insert the new user into the users table
-    conn.commit() #commit the changes to the database
-    cursor.close() #close the cursor
-    conn.close() #close the database connection
+
+    # Hash the password with Argon2 (never store plain-text passwords)
+    hashed_password = ph.hash(password)
+
+    conn = get_connection()  # open a connection to the Postgres database
+    try:
+        # 'with' closes the cursor automatically when the block ends
+        with conn.cursor() as cursor:
+            # Insert the user; RETURNING gives back the auto-generated ID
+            cursor.execute(
+                'INSERT INTO "Users" ("userName", "password", "email") '
+                'VALUES (%s, %s, %s) RETURNING "user_ID"',
+                (userName, hashed_password, email),  # parameterized to prevent SQL injection
+            )
+            user_id = cursor.fetchone()[0]  # grab the new user's ID from the result
+        conn.commit()  # save the insert permanently
+    except Exception:
+        conn.rollback()  # undo the partial transaction if anything failed
+        raise  # re-raise so the caller still sees the error
+    finally:
+        conn.close()  # always close the connection, success or failure
+
+    # Return a User object (the password hash stays out of it)
+    return User(user_id, userName, email)
 
 
 

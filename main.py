@@ -15,4 +15,4 @@ print(users.verify_login("testuser", "password123"))  # pass the username and pa
 
 print(users.email_exists("fake@email.com"))  # pass the email of the user you want to check if it exists
 
-print(users.create_user("testuser", "password123", "fake@email.com"))
+print(users.create_user("testuser", "Password123", "fake@email.com"))
