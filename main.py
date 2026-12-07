@@ -1,11 +1,13 @@
 import closets
 import users
 
-rows = closets.get_closets(1000000)   # pass the logged-in user's ID
-for row in rows:
-    print(row)
 
 
-print(closets.get_closets(1000000))  # pass the logged-in user's ID
+#users.create_user("testuser", "password123", "fake@email.com")
 
+#print(users.get_user_id("alice1"))  # pass the username of the user you want to retrieve the ID for
+
+#print(closets.add_Closests("test1",users.get_user_id("alice1")))
+
+print(closets.update_Closet("Summer",1000011))
 
