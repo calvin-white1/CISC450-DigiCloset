@@ -1,4 +1,5 @@
 from db import get_connection
+import string
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -9,6 +10,11 @@ class User:
         self.user_id = user_id
         self.username = username
         self.email = email
+    def __str__(self):
+        return f"User: {self.username} ({self.email})"
+
+    def __repr__(self):
+        return f"User(user_id={self.user_id}, username={self.username!r}, email={self.email!r})"
 
 ph = PasswordHasher()   
 
@@ -61,85 +67,77 @@ def create_user(userName, password, email):
 
 
 def get_user_id(userName):
-    conn = get_connection() #establish a connection to the database
-    cursor = conn.cursor() #create a cursor object to execute SQL queries
-    cursor.execute('SELECT "user_ID" FROM "Users" WHERE "userName" = %s', (userName,))
-    user_id = cursor.fetchone() #fetch the first row of the result set
-    cursor.close() #close the cursor
-    conn.close() #close the database connection
-    if user_id: #if a user ID was found, return it; otherwise, return None
-        return user_id[0]
-    else:
-        return None
+    """Return the user_ID for a username, or None if it doesn't exist."""
+    userName = userName.strip()
+    with get_connection() as conn, conn.cursor() as cursor:
+        cursor.execute('SELECT "user_ID" FROM "Users" WHERE "userName" = %s', (userName,))
+        row = cursor.fetchone()
+    return row[0] if row else None
 
 
 
-def get_user(User_ID):
-    conn = get_connection() #establish a connection to the database
-    cursor = conn.cursor() #create a cursor object to execute SQL queries
-    cursor.execute('SELECT "user_ID", "userName", "email" FROM "Users" WHERE "user_ID" = %s', (User_ID,))
-    user = cursor.fetchone() #fetch the first row of the result set
-    cursor.close() #close the cursor
-    conn.close() #close the database connection
-    return user
+def get_user(user_id):
+    """Return a User object for a user_ID, or None if it doesn't exist."""
+    with get_connection() as conn, conn.cursor() as cursor:
+        cursor.execute(
+            'SELECT "user_ID", "userName", "email" FROM "Users" WHERE "user_ID" = %s',
+            (user_id,),
+        )
+        row = cursor.fetchone()
+    return User(*row) if row else None
 
 def verify_login(userName, password):
-    conn = get_connection() #establish a connection to the database
-    cursor = conn.cursor() #create a cursor object to execute SQL queries
-    cursor.execute('SELECT "password" FROM "Users" WHERE "userName" = %s', (userName,))
-    stored_password = cursor.fetchone() #fetch the first row of the result set
-    cursor.close() #close the cursor
-    conn.close() #close the database connection
-    if stored_password: #if a password was found, verify it; otherwise, return False
-        try:
-            ph.verify(stored_password[0], password) #verify the provided password against the stored hashed password
-            return True
-        except VerifyMismatchError:
-            return False
-    else:
-        return False
+    """Return the User if the username/password are correct, otherwise None."""
+    userName = userName.strip()
+    with get_connection() as conn, conn.cursor() as cursor:
+        cursor.execute(
+            'SELECT "user_ID", "userName", "email", "password" FROM "Users" '
+            'WHERE "userName" = %s',
+            (userName,),
+        )
+        row = cursor.fetchone()
+
+    if row is None:
+        return None
+
+    user_id, username, email, stored_hash = row
+    try:
+        ph.verify(stored_hash, password)
+    except VerifyMismatchError:
+        return None
+    return User(user_id, username, email)
 
 
 def email_exists(email):
-    email = email.strip().lower()   # match how create_user stores it
-    conn = get_connection() #establish a connection to the database
-    cursor = conn.cursor() #create a cursor object to execute SQL queries
-    cursor.execute('SELECT "email" FROM "Users" WHERE "email" = %s', (email,))
-    email_found = cursor.fetchone() #fetch the first row of the result set
-    cursor.close() #close the cursor
-    conn.close() #close the database connection
-    if email_found: #if an email was found, return True; otherwise, return False
-        return True
-    else:
-        return False
+    """Return True if a user already has this email (case-insensitive)."""
+    email = email.strip().lower()  # match how create_user stores it
+    with get_connection() as conn, conn.cursor() as cursor:
+        cursor.execute('SELECT 1 FROM "Users" WHERE "email" = %s', (email,))
+        return cursor.fetchone() is not None
 
 
 def userName_exists(userName):
-    conn = get_connection() #establish a connection to the database
-    cursor = conn.cursor() #create a cursor object to execute SQL queries
-    cursor.execute('SELECT "userName" FROM "Users" WHERE "userName" = %s', (userName,))
-    userName_found = cursor.fetchone() #fetch the first row of the result set
-    cursor.close() #close the cursor
-    conn.close() #close the database connection
-    if userName_found: #if a username was found, return True; otherwise, return False
-        return True
-    else:
-        return False
+    """Return True if this username is already taken."""
+    userName = userName.strip()
+    with get_connection() as conn, conn.cursor() as cursor:
+        cursor.execute('SELECT 1 FROM "Users" WHERE "userName" = %s', (userName,))
+        return cursor.fetchone() is not None
 
 
 
 def validate_password(password):
     if len(password) < 8:
         raise ValueError("Password must be at least 8 characters long")
+    if len(password) > 64:
+        raise ValueError("Password must be 64 characters or fewer")
     if not any(char.isdigit() for char in password):
         raise ValueError("Password must contain at least one digit")
     if not any(char.isupper() for char in password):
         raise ValueError("Password must contain at least one uppercase letter")
     if not any(char.islower() for char in password):
         raise ValueError("Password must contain at least one lowercase letter")
-    if not any(char in "!@#$%^&*()-_=+[{]}\|;:'\",<.>/?`~" for char in password):
+    if not any(char in string.punctuation for char in password):
         raise ValueError("Password must contain at least one special character")
-
 
 
 
@@ -161,5 +159,4 @@ def validate_username(userName):
     if len(userName) < 5 or len(userName) > 20:
         raise ValueError("Username must be at least 5 characters long and no more than 20")
     if not userName.isalnum():
-        raise ValueError("Username must contain only alphanumeric characters")
-
+        raise ValueError("Username must contain only letters and numbers")
