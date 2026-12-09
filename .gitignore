@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+.neon
+node_modules/
+
+# Local database files (e.g. neo.db)
+*.db
+
+# Neon CLI / AI Gateway setup (local only)
+neon.ts
+package.json
+package-lock.json
+ai_gateway_demo.mjs
