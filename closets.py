@@ -61,7 +61,7 @@ def addCloset(closetName, user_id):
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                'INSERT INTO "Closet" ("closet_name", "user_id") VALUES (%s, %s, %s) RETURNING "closet_id"',
+                'INSERT INTO "Closet" ("closet_name", "user_id") VALUES (%s, %s) RETURNING "closet_id"',
                 (closetName, user_id,),  # parameterized to prevent SQL injection
             )
             closet_id = cursor.fetchone()[0]  # grab the new closet ID from the result
