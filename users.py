@@ -58,7 +58,6 @@ def create_user(userName, password, email):
         conn.close()  # always close the connection, success or failure
 
     # Return a User object (the password hash stays out of it)
-    
     return User(user_id, userName, email)
 
 
