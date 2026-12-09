@@ -1,5 +1,7 @@
 from db import get_connection
 
+import closets
+
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
@@ -56,6 +58,7 @@ def create_user(userName, password, email):
         conn.close()  # always close the connection, success or failure
 
     # Return a User object (the password hash stays out of it)
+    
     return User(user_id, userName, email)
 
 

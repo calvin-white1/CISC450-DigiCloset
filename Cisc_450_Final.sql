@@ -16,7 +16,6 @@ CREATE TABLE "Closet" (
   "user_ID" INT NOT NULL,
   "Closet_name" Varchar(20) NOT NULL 
   CHECK (length("Closet_name") > 4 and ("Closet_name" NOT LIKE '% %')),
-  "Is_default" BOOLEAN NOT NULL DEFAULT FALSE,
   PRIMARY KEY ("Closet_ID"),
   unique ("user_ID", "Closet_name"),
   CONSTRAINT "FK_Closet_user_ID"

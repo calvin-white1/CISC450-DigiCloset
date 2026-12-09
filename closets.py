@@ -5,18 +5,23 @@ import users
 
 
 class Closet:
-    def __init__(self, closet_id, closetName, is_default = False):
+    def __init__(self, closet_id, closetName):
         self.closet_id = closet_id
         self.closetName = closetName
-        self.is_default = is_default
 
-def get_closets(user_id):
+def getClosets(user_id):
     with get_connection() as conn: #establish a connection to the database
         with conn.cursor() as cur: #create a cursor object to execute SQL queries
             cur.execute('SELECT * FROM "Closet" WHERE "user_ID" = %s', (user_id,)) #find the closet with the userID
             return cur.fetchall()
+        
+def getClosetID(user_id):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute('SELECT "Closet_ID" FROM "Closet" WHERE "user_ID" = %s', (user_id,))
+            return cur.fetchall() 
 
-def update_Closet(newClosetName, closet_id):
+def updateCloset(newClosetName, closet_id):
     validateName(newClosetName)
     conn = get_connection()
     
@@ -44,7 +49,7 @@ def update_Closet(newClosetName, closet_id):
     finally:
         conn.close()
 
-def add_Closet(closetName, user_id, is_default = False):
+def addCloset(closetName, user_id):
     
     validateName(closetName)
     
@@ -56,8 +61,8 @@ def add_Closet(closetName, user_id, is_default = False):
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                'INSERT INTO "Closet" ("Closet_name", "user_ID", "Is_default") VALUES (%s, %s, %s) RETURNING "Closet_ID"',
-                (closetName, user_id, is_default),  # parameterized to prevent SQL injection
+                'INSERT INTO "Closet" ("Closet_name", "user_ID") VALUES (%s, %s, %s) RETURNING "Closet_ID"',
+                (closetName, user_id,),  # parameterized to prevent SQL injection
             )
             closet_id = cursor.fetchone()[0]  # grab the new closet ID from the result
         conn.commit()
@@ -68,40 +73,23 @@ def add_Closet(closetName, user_id, is_default = False):
         conn.close()  # always close the connection, success or failure
         
             # Return a Closet object (the password hash stays out of it)
-    return Closet(closet_id, closetName, is_default)
+    return Closet(closet_id, closetName)
 
     
 def removeCloset(closet_id):
     
     conn = get_connection()
-    
+
     try:
         with conn.cursor() as cursor:
-            
-            cursor.execute(
-                '''
-                SELECT "Is_default"
-                FROM "Closet"
-                WHERE "Closet_ID" = %s
-                ''',
-                (closet_id,)
-            )
-            
-            result = cursor.fetchone()
-            
-            if result is None:
-                raise ValueError("Closet does not exist")
-            
-            is_default = result[0]
-            
             cursor.execute(
                 'DELETE FROM "Closet" WHERE "Closet_ID" = %s',
                 (closet_id,)
             )
             
-            if is_default:
-                raise ValueError("Cannot delete the default closet")
-            
+            if cursor.rowcount == 0:
+                raise ValueError("Closet does not exist")
+
         conn.commit()
         return "Closet deleted successfully"
 
