@@ -59,11 +59,6 @@ class Outfit:
         """Return True if this outfit belongs to the given closet_id."""
         return self.closet_id == closet_id
 
-
-# ---------------------------------------------------------------------
-# Creating, reading, renaming and deleting outfits
-# ---------------------------------------------------------------------
-
 def create_outfit(user_id, closet_id, outfit_name):
     """Create an empty outfit in one of the user's closets and return an Outfit object.
 
@@ -175,11 +170,6 @@ def delete_outfit(user_id, outfit_id):
         conn.close()
     return "Outfit deleted successfully"
 
-
-# ---------------------------------------------------------------------
-# Adding and removing clothing items
-# ---------------------------------------------------------------------
-
 def add_item(user_id, outfit_id, clothing_id):
     """Add a clothing item to an outfit.
 
@@ -232,10 +222,6 @@ def remove_item(user_id, outfit_id, clothing_id):
     return "Item removed from outfit"
 
 
-# ---------------------------------------------------------------------
-# Wear history (Usage table)
-# ---------------------------------------------------------------------
-
 def log_wear(user_id, outfit_id, date_worn=None):
     """Record that an outfit was worn on date_worn (default: today).
 
@@ -276,10 +262,6 @@ def get_wear_history(user_id, outfit_id):
         )
         return [row[0] for row in cursor.fetchall()]
 
-
-# ---------------------------------------------------------------------
-# Lookups (True/False)
-# ---------------------------------------------------------------------
 
 def closet_belongs_to_user(closet_id, user_id):
     """Return True if this closet belongs to this user."""
@@ -331,10 +313,6 @@ def wear_logged(outfit_id, date_worn):
         return cursor.fetchone() is not None
 
 
-# ---------------------------------------------------------------------
-# Validation (each raises ValueError on failure)
-# ---------------------------------------------------------------------
-
 def validate_outfit_name(outfit_name):
     if not outfit_name or not outfit_name.strip():
         raise ValueError("Outfit name cannot be empty")
@@ -348,10 +326,6 @@ def validate_date_worn(date_worn):
     if date_worn > date.today():
         raise ValueError("Date worn cannot be in the future")
 
-
-# ---------------------------------------------------------------------
-# Helpers (internal)
-# ---------------------------------------------------------------------
 
 def _get_owned_closet_id(user_id, outfit_id):
     """Return the outfit's closet_id if the user owns it; raise ValueError otherwise."""
