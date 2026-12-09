@@ -49,8 +49,8 @@ def create_user(userName, password, email):
         with conn.cursor() as cursor:
             # Insert the user; RETURNING gives back the auto-generated ID
             cursor.execute(
-                'INSERT INTO "Users" ("userName", "password", "email") '
-                'VALUES (%s, %s, %s) RETURNING "user_ID"',
+                'INSERT INTO "Users" (username, password, email) '
+                'VALUES (%s, %s, %s) RETURNING user_id',
                 (userName, hashed_password, email),  # parameterized to prevent SQL injection
             )
             user_id = cursor.fetchone()[0]  # grab the new user's ID from the result
@@ -70,7 +70,7 @@ def get_user_id(userName):
     """Return the user_ID for a username, or None if it doesn't exist."""
     userName = userName.strip()
     with get_connection() as conn, conn.cursor() as cursor:
-        cursor.execute('SELECT "user_ID" FROM "Users" WHERE "userName" = %s', (userName,))
+        cursor.execute('SELECT user_id FROM "Users" WHERE username = %s', (userName,))
         row = cursor.fetchone()
     return row[0] if row else None
 
@@ -80,7 +80,7 @@ def get_user(user_id):
     """Return a User object for a user_ID, or None if it doesn't exist."""
     with get_connection() as conn, conn.cursor() as cursor:
         cursor.execute(
-            'SELECT "user_ID", "userName", "email" FROM "Users" WHERE "user_ID" = %s',
+            'SELECT user_id, username, email FROM "Users" WHERE user_id = %s',
             (user_id,),
         )
         row = cursor.fetchone()
@@ -91,8 +91,8 @@ def verify_login(userName, password):
     userName = userName.strip()
     with get_connection() as conn, conn.cursor() as cursor:
         cursor.execute(
-            'SELECT "user_ID", "userName", "email", "password" FROM "Users" '
-            'WHERE "userName" = %s',
+            'SELECT user_id, username, email, password FROM "Users" '
+            'WHERE username = %s',
             (userName,),
         )
         row = cursor.fetchone()
@@ -112,7 +112,7 @@ def email_exists(email):
     """Return True if a user already has this email (case-insensitive)."""
     email = email.strip().lower()  # match how create_user stores it
     with get_connection() as conn, conn.cursor() as cursor:
-        cursor.execute('SELECT 1 FROM "Users" WHERE "email" = %s', (email,))
+        cursor.execute('SELECT 1 FROM "Users" WHERE email = %s', (email,))
         return cursor.fetchone() is not None
 
 
@@ -120,7 +120,7 @@ def userName_exists(userName):
     """Return True if this username is already taken."""
     userName = userName.strip()
     with get_connection() as conn, conn.cursor() as cursor:
-        cursor.execute('SELECT 1 FROM "Users" WHERE "userName" = %s', (userName,))
+        cursor.execute('SELECT 1 FROM "Users" WHERE username = %s', (userName,))
         return cursor.fetchone() is not None
 
 
