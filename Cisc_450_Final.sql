@@ -14,7 +14,6 @@ CREATE TABLE "Closet" (
   "Closet_ID" INT GENERATED ALWAYS AS IDENTITY (START WITH 1000000)
    CHECK ("Closet_ID" >= 1000000),
   "user_ID" INT NOT NULL,
-  "Size" INT CHECK ("Size" >= 0) NOT NULL DEFAULT 0,
   "Closet_name" Varchar(20) NOT NULL 
   CHECK (length("Closet_name") > 4 and ("Closet_name" NOT LIKE '% %')),
   PRIMARY KEY ("Closet_ID"),
