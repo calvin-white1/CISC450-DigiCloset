@@ -12,13 +12,13 @@ class Closet:
 def getClosets(user_id):
     with get_connection() as conn: #establish a connection to the database
         with conn.cursor() as cur: #create a cursor object to execute SQL queries
-            cur.execute('SELECT * FROM "Closet" WHERE "user_ID" = %s', (user_id,)) #find the closet with the userID
+            cur.execute('SELECT * FROM "Closet" WHERE "user_id" = %s', (user_id,)) #find the closet with the userID
             return cur.fetchall()
         
 def getClosetID(user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute('SELECT "Closet_ID" FROM "Closet" WHERE "user_ID" = %s', (user_id,))
+            cur.execute('SELECT "closet_id" FROM "Closet" WHERE "user_id" = %s', (user_id,))
             return cur.fetchall() 
 
 def updateCloset(newClosetName, closet_id):
@@ -30,8 +30,8 @@ def updateCloset(newClosetName, closet_id):
             cursor.execute(
                 '''
                 UPDATE "Closet"
-                SET "Closet_name" = %s
-                WHERE "Closet_ID" = %s
+                SET "closet_name" = %s
+                WHERE "closet_id" = %s
                 ''',
                 (newClosetName, closet_id)
             )
@@ -61,7 +61,7 @@ def addCloset(closetName, user_id):
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                'INSERT INTO "Closet" ("Closet_name", "user_ID") VALUES (%s, %s, %s) RETURNING "Closet_ID"',
+                'INSERT INTO "Closet" ("closet_name", "user_id") VALUES (%s, %s) RETURNING "closet_id"',
                 (closetName, user_id,),  # parameterized to prevent SQL injection
             )
             closet_id = cursor.fetchone()[0]  # grab the new closet ID from the result
@@ -83,7 +83,7 @@ def removeCloset(closet_id):
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                'DELETE FROM "Closet" WHERE "Closet_ID" = %s',
+                'DELETE FROM "Closet" WHERE "closet_id" = %s',
                 (closet_id,)
             )
             
@@ -103,7 +103,7 @@ def removeCloset(closet_id):
 def NameExists(closetName):
     conn = get_connection() #establish a connection to the database
     cursor = conn.cursor() #create a cursor object to execute SQL queries
-    cursor.execute('SELECT "Closet_name" FROM "Closet" WHERE "Closet_name" = %s', (closetName,))
+    cursor.execute('SELECT "closet_name" FROM "Closet" WHERE "closet_name" = %s', (closetName,))
     closetName_found = cursor.fetchone() #fetch the first row of the result set
     cursor.close() #close the cursor
     conn.close() #close the database connection
