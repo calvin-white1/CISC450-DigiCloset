@@ -1,5 +1,7 @@
 from datetime import date
 
+from psycopg.errors import ForeignKeyViolation, UniqueViolation
+
 from db import get_connection
 
 
@@ -83,6 +85,14 @@ def create_outfit(user_id, closet_id, outfit_name):
             )
             outfit_id = cursor.fetchone()[0]
         conn.commit()
+    except UniqueViolation:
+        # Same name was created at the same moment (e.g. on another device)
+        conn.rollback()
+        raise ValueError("This closet already has an outfit with that name") from None
+    except ForeignKeyViolation:
+        # The closet was deleted between our check and the insert
+        conn.rollback()
+        raise ValueError("Closet does not exist") from None
     except Exception:
         conn.rollback()
         raise
@@ -142,6 +152,9 @@ def rename_outfit(user_id, outfit_id, new_name):
                 (new_name, outfit_id),
             )
         conn.commit()
+    except UniqueViolation:
+        conn.rollback()
+        raise ValueError("This closet already has an outfit with that name") from None
     except Exception:
         conn.rollback()
         raise
@@ -192,6 +205,13 @@ def add_item(user_id, outfit_id, clothing_id):
                 (outfit_id, clothing_id, closet_id),
             )
         conn.commit()
+    except UniqueViolation:
+        conn.rollback()
+        raise ValueError("That item is already in this outfit") from None
+    except ForeignKeyViolation:
+        # The outfit was deleted, or the item left the closet, just before the insert
+        conn.rollback()
+        raise ValueError("That outfit or item no longer exists") from None
     except Exception:
         conn.rollback()
         raise
@@ -244,6 +264,12 @@ def log_wear(user_id, outfit_id, date_worn=None):
             )
             usage_id = cursor.fetchone()[0]
         conn.commit()
+    except UniqueViolation:
+        conn.rollback()
+        raise ValueError("This outfit is already logged for that day") from None
+    except ForeignKeyViolation:
+        conn.rollback()
+        raise ValueError("Outfit does not exist") from None
     except Exception:
         conn.rollback()
         raise

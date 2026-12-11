@@ -3,6 +3,7 @@ import string
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from psycopg.errors import UniqueViolation
 
 
 class User:
@@ -55,6 +56,12 @@ def create_user(userName, password, email):
             )
             user_id = cursor.fetchone()[0]  # grab the new user's ID from the result
         conn.commit()  # save the insert permanently
+    except UniqueViolation as e:
+        # Someone else took this username/email between our check and the insert
+        conn.rollback()
+        if "email" in (e.diag.constraint_name or ""):
+            raise ValueError("Email already exists") from None
+        raise ValueError("Username already exists") from None
     except Exception:
         conn.rollback()  # undo the partial transaction if anything failed
         raise  # re-raise so the caller still sees the error
