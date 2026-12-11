@@ -1,5 +1,14 @@
 from db import get_connection
 
+import users
+
+
+
+class Closet:
+    def __init__(self, closet_id, closetName, is_default = False):
+        self.closet_id = closet_id
+        self.closetName = closetName
+        self.is_default = is_default
 
 class Closet:
     def __init__(self, closet_id, closetName, user_id=None, is_default=False):
