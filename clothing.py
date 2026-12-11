@@ -1,46 +1,67 @@
 from db import get_connection
 import closets
-   
 def getClothing(user_id, clothing_id):
     with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute('''
-                        SELECT "type", "color", "material", "user_id" 
-                          FROM "Clothing" 
-                          JOIN "Storage" using("clothing_id") 
-                          JOIN "Closet" using("closet_id") 
-                         WHERE "user_id" = %s 
-                           AND "clothing_id" = %s
-                        ''',
-                        (user_id, clothing_id),)
-            return cur.fetchall()
+        try:
+            with conn.cursor() as cur:
+                cur.execute('''
+                            SELECT "type", "color", "material", "user_id" 
+                            FROM "Clothing" 
+                            JOIN "Storage" using("clothing_id") 
+                            JOIN "Closet" using("closet_id") 
+                            WHERE "user_id" = %s 
+                            AND "clothing_id" = %s
+                            ''',
+                            (user_id, clothing_id),)
+                return cur.fetchall()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
 def getAllClothing(user_id):
     with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute('''
-                        SELECT "clothing_id","type", "color", "material", "user_id"
-                          FROM "Clothing" 
-                          JOIN "Storage" using("clothing_id") 
-                          JOIN "Closet" using("closet_id")
-                         WHERE "user_id" = %s
-                        ''',
-                        (user_id,),)
-            return cur.fetchall()
-        
-def updateClothing(clothing_id, clothing_type, clothing_color, clothing_material):
-    with get_connection() as conn:
+        try:
             with conn.cursor() as cur:
                 cur.execute('''
-                            UPDATE "Clothing"
-                               SET "type" = %s, "color" = %s, "material" = %s 
-                             WHERE "clothing_id" = %s
+                            SELECT "clothing_id","type", "color", "material", "user_id"
+                            FROM "Clothing" 
+                            JOIN "Storage" using("clothing_id") 
+                            JOIN "Closet" using("closet_id")
+                            WHERE "user_id" = %s
                             ''',
-                            ( clothing_type, clothing_color, clothing_material, clothing_id),)
-                return cur.close()
+                            (user_id,),)
+                return cur.fetchall()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        
+def updateClothing(clothing_id, clothing_type, clothing_color, clothing_material, user_id):
+    with get_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                if(validateClothing(clothing_id, user_id)):
+                    cur.execute('''
+                                UPDATE "Clothing"
+                                SET "type" = %s, "color" = %s, "material" = %s 
+                                WHERE "clothing_id" = %s
+                                ''',
+                                ( clothing_type, clothing_color, clothing_material, clothing_id),)
+                    return cur.close()
+                else:
+                    return "This is not your closet"
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
 def addClothing(clothing_type, color, clothing_material, closet_id):
     with get_connection() as conn:
+        try:
                 with conn.cursor() as cur:
                     cur.execute('''
                                 INSERT INTO "Clothing" ("type", "color", "material") 
@@ -54,15 +75,57 @@ def addClothing(clothing_type, color, clothing_material, closet_id):
                                 VALUES (%s, %s)
                                 ''',
                                 (clothing_id, closet_id),)
-                    return cur.close()
+                    cur.close()
+                    return clothing_id
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
-def deleteClothing(clothing_id):
+def deleteClothing(clothing_id, closet_id):
     with get_connection() as conn:
+        try:
                 with conn.cursor() as cur:
                     cur.execute('''
-                                DELETE FROM "Clothing"
-                                 WHERE "clothing_id" = %s
+                                SELECT "is_default" 
+                                  FROM "Closet"
+                                 WHERE "closet_id" = %s
                                 ''',
-                                (clothing_id,),)
-                    return cur.close()
-
+                                (closet_id,),)
+                    is_default = cur.fetchone()[0]
+                    cur.execute('''
+                                DELETE FROM "Storage" 
+                                 WHERE "clothing_id" = %s AND "closet_id" = %s
+                                ''',
+                                (clothing_id, closet_id,),)
+                    if is_default:
+                        cur.execute('''
+                                    DELETE FROM "Clothing" 
+                                     WHERE "clothing_id" = %s 
+                                    ''',
+                                    (clothing_id,),)
+                    return f"{clothing_id} was removed from {closet_id}"
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+            
+def validateClothing(clothing_id, user_id):
+    with get_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute('''
+                            SELECT *
+                            FROM "Clothing" 
+                            JOIN "Storage" using("clothing_id") 
+                            JOIN "Closet" using("closet_id")
+                            WHERE "clothing_id"= %s AND "user_id" = %s
+                            ''',
+                            (clothing_id, user_id,),)
+                return True
+        except Exception:
+            return False
+        finally:
+            conn.close()
