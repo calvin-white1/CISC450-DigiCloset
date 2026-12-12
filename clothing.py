@@ -40,6 +40,8 @@ def getAllClothing(user_id):
             conn.close()
         
 def updateClothing(user_id, clothing_id, clothing_type, clothing_color, clothing_material):
+    # Check the text before touching the database (raises ValueError if any is blank)
+    clothing_type, clothing_color, clothing_material = validateFields(clothing_type, clothing_color, clothing_material)
     with get_connection() as conn:
         try:
             with conn.cursor() as cur:
@@ -62,6 +64,8 @@ def updateClothing(user_id, clothing_id, clothing_type, clothing_color, clothing
 
 def addClothing(user_id, clothing_type, color, clothing_material, closet_id):
     if not closets.validateCloset(closet_id, user_id): raise ValueError("Closet not found")
+    # Check the text before touching the database (raises ValueError if any is blank)
+    clothing_type, color, clothing_material = validateFields(clothing_type, color, clothing_material)
     with get_connection() as conn:
         try:
                 with conn.cursor() as cur:
@@ -103,6 +107,11 @@ def deleteClothing(user_id, clothing_id, closet_id):
                                  WHERE "clothing_id" = %s AND "closet_id" = %s
                                 ''',
                                 (clothing_id, closet_id,),)
+                    # Nothing was removed, so the item isn't in this closet. Stop here,
+                    # otherwise the default-closet delete below could remove another
+                    # user's clothing. The except below rolls the transaction back.
+                    if cur.rowcount == 0:
+                        raise ValueError("That item is not in this closet")
                     if is_default:
                         cur.execute('''
                                     DELETE FROM "Clothing" 
@@ -135,3 +144,17 @@ def validateClothing(clothing_id, user_id):
             return False
         finally:
             conn.close()
+
+def validateFields(clothing_type, color, material):
+    """Strip spaces from type, color and material and return them.
+
+    Raises ValueError if any of them is blank (the database also rejects blanks).
+    """
+    clothing_type, color, material = clothing_type.strip(), color.strip(), material.strip()
+    if not clothing_type:
+        raise ValueError("Type cannot be empty")
+    if not color:
+        raise ValueError("Color cannot be empty")
+    if not material:
+        raise ValueError("Material cannot be empty")
+    return clothing_type, color, material
