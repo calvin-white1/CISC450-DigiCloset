@@ -173,7 +173,7 @@ def validateCloset(closet_id, user_id):
                     'SELECT * FROM "Closet" WHERE closet_id = %s AND user_id = %s',
                     (closet_id, user_id),
                 )
-                return True
+                return cursor.fetchone() is not None
         except Exception:
             return False
         finally:

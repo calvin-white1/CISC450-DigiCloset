@@ -39,7 +39,7 @@ def getAllClothing(user_id):
         finally:
             conn.close()
         
-def updateClothing(clothing_id, clothing_type, clothing_color, clothing_material, user_id):
+def updateClothing(user_id, clothing_id, clothing_type, clothing_color, clothing_material):
     with get_connection() as conn:
         try:
             with conn.cursor() as cur:
@@ -50,16 +50,18 @@ def updateClothing(clothing_id, clothing_type, clothing_color, clothing_material
                                 WHERE "clothing_id" = %s
                                 ''',
                                 ( clothing_type, clothing_color, clothing_material, clothing_id),)
-                    return cur.close()
+                    conn.commit()
+                    return f"{clothing_id} was updated successfully"
                 else:
-                    return "This is not your closet"
+                    raise ValueError("Clothing item not found")
         except Exception:
             conn.rollback()
             raise
         finally:
             conn.close()
 
-def addClothing(clothing_type, color, clothing_material, closet_id):
+def addClothing(user_id, clothing_type, color, clothing_material, closet_id):
+    if not closets.validateCloset(closet_id, user_id): raise ValueError("Closet not found")
     with get_connection() as conn:
         try:
                 with conn.cursor() as cur:
@@ -76,6 +78,7 @@ def addClothing(clothing_type, color, clothing_material, closet_id):
                                 ''',
                                 (clothing_id, closet_id),)
                     cur.close()
+                    conn.commit()
                     return clothing_id
         except Exception:
             conn.rollback()
@@ -83,7 +86,8 @@ def addClothing(clothing_type, color, clothing_material, closet_id):
         finally:
             conn.close()
 
-def deleteClothing(clothing_id, closet_id):
+def deleteClothing(user_id, clothing_id, closet_id):
+    if not closets.validateCloset(closet_id, user_id): raise ValueError("Closet not found")
     with get_connection() as conn:
         try:
                 with conn.cursor() as cur:
@@ -105,6 +109,8 @@ def deleteClothing(clothing_id, closet_id):
                                      WHERE "clothing_id" = %s 
                                     ''',
                                     (clothing_id,),)
+                    conn.commit()
+                    cur.close()
                     return f"{clothing_id} was removed from {closet_id}"
         except Exception:
             conn.rollback()
@@ -124,7 +130,7 @@ def validateClothing(clothing_id, user_id):
                             WHERE "clothing_id"= %s AND "user_id" = %s
                             ''',
                             (clothing_id, user_id,),)
-                return True
+                return cur.fetchone() is not None
         except Exception:
             return False
         finally:
