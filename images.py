@@ -61,6 +61,32 @@ def _storage_call(action):
         raise StorageError(f"Can't reach image storage. Check your internet connection. ({type(e).__name__})") from None
 
 
+def choose_image_file():
+    """Open the Windows "Open file" window showing only image files.
+
+    Returns the chosen file's path, or None if the user cancels.
+    tkinter is built into Python, so this needs no extra package.
+    """
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+    except ImportError:
+        raise ValueError("The file picker isn't available here. Type or drag the file path instead.") from None
+
+    root = tk.Tk()
+    root.withdraw()                    # hide the empty tkinter window; we only want the picker
+    root.attributes("-topmost", True)  # show the picker in front of the terminal
+    try:
+        path = filedialog.askopenfilename(
+            parent=root,
+            title="Choose a picture of this clothing item",
+            filetypes=[("Images", "*.jpg *.jpeg *.png *.gif *.webp")],
+        )
+    finally:
+        root.destroy()                 # always close tkinter, even if something goes wrong
+    return path or None                # askopenfilename returns "" when cancelled
+
+
 def add_image(user_id, clothing_id, file_path):
     """Upload a picture for one of the user's clothing items (replaces any old picture).
 
