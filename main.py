@@ -5,6 +5,7 @@ Run:  python3 main.py
 from getpass import getpass
 
 import clothing
+import db
 import users
 
 current_user = None  # the logged-in User, or None
@@ -82,4 +83,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # Loading screen: test the database before showing any menu
+    if db.startup_check():
+        main()
+    else:
+        print("Digi Closet can't start without the database. Fix the problem above and try again.")
