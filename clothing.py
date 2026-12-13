@@ -1,3 +1,5 @@
+from psycopg.errors import UniqueViolation
+
 from db import get_connection
 import closets
 def getClothing(user_id, clothing_id):
@@ -147,7 +149,38 @@ def deleteClothing(user_id, clothing_id, closet_id):
             raise
         finally:
             conn.close()
-            
+
+def addToCloset(user_id, clothing_id, closet_id):
+    """Put a clothing item the user already owns into another of their closets.
+
+    The item stays in its other closets (every item is always in the default closet).
+    To MOVE an item, call this and then deleteClothing on the old closet.
+    Raises ValueError if the item or closet isn't the user's, or it's already there.
+    """
+    if not validateClothing(clothing_id, user_id):
+        raise ValueError("Clothing item not found")
+    if not closets.validateCloset(closet_id, user_id):
+        raise ValueError("Closet not found")
+    with get_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute('''
+                            INSERT INTO "Storage" ("clothing_id", "closet_id")
+                            VALUES (%s, %s)
+                            ''',
+                            (clothing_id, closet_id),)
+            conn.commit()
+            return f"{clothing_id} was added to {closet_id}"
+        except UniqueViolation:
+            # The Storage table allows each item only once per closet
+            conn.rollback()
+            raise ValueError("That item is already in this closet") from None
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
 def validateClothing(clothing_id, user_id):
     # Every item a user owns is in their default closet, so checking there
     # is enough to prove ownership.
