@@ -81,6 +81,21 @@ def addClothing(user_id, clothing_type, color, clothing_material, closet_id):
                                 VALUES (%s, %s)
                                 ''',
                                 (clothing_id, closet_id),)
+                    # Rule: the default closet holds ALL of a user's clothing.
+                    # If the item went into another closet, also put it in the default one.
+                    cur.execute('''
+                                SELECT "closet_id"
+                                  FROM "Closet"
+                                 WHERE "user_id" = %s AND "is_default"
+                                ''',
+                                (user_id,),)
+                    default_id = cur.fetchone()[0]
+                    if default_id != closet_id:
+                        cur.execute('''
+                                    INSERT INTO "Storage" ("clothing_id", "closet_id")
+                                    VALUES (%s, %s)
+                                    ''',
+                                    (clothing_id, default_id),)
                     cur.close()
                     conn.commit()
                     return clothing_id
