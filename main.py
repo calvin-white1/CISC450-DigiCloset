@@ -29,8 +29,8 @@ def sign_up():
 #print(closets.get_closets(users.get_user_id("deanson")))
 #clothing.deleteClothing(10000000)
 #clothing.addClothing("fart", "poop", "yarn", 10000013)
-clothing.updateClothing(10000031, "red", "mats", "type?")
-print(clothing.getAllClothing(10000006))
+#clothing.updateClothing(10000031, "red", "mats", "type?")
+#print(clothing.getAllClothing(10000006))
 
 def log_in():
     global current_user
