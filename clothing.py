@@ -1,16 +1,19 @@
 from db import get_connection
 import closets
 def getClothing(user_id, clothing_id):
+    # Read from the default closet only (it holds all of the user's clothing),
+    # so the item comes back once instead of once per closet it's in.
     with get_connection() as conn:
         try:
             with conn.cursor() as cur:
                 cur.execute('''
-                            SELECT "type", "color", "material", "user_id" 
-                            FROM "Clothing" 
-                            JOIN "Storage" using("clothing_id") 
-                            JOIN "Closet" using("closet_id") 
-                            WHERE "user_id" = %s 
+                            SELECT "type", "color", "material", "user_id"
+                            FROM "Clothing"
+                            JOIN "Storage" using("clothing_id")
+                            JOIN "Closet" using("closet_id")
+                            WHERE "user_id" = %s
                             AND "clothing_id" = %s
+                            AND "is_default"
                             ''',
                             (user_id, clothing_id),)
                 return cur.fetchall()
@@ -21,15 +24,18 @@ def getClothing(user_id, clothing_id):
             conn.close()
 
 def getAllClothing(user_id):
+    # The default closet holds ALL of a user's clothing, so reading only that
+    # closet lists every item exactly once (no duplicates from other closets).
     with get_connection() as conn:
         try:
             with conn.cursor() as cur:
                 cur.execute('''
                             SELECT "clothing_id","type", "color", "material", "user_id"
-                            FROM "Clothing" 
-                            JOIN "Storage" using("clothing_id") 
+                            FROM "Clothing"
+                            JOIN "Storage" using("clothing_id")
                             JOIN "Closet" using("closet_id")
-                            WHERE "user_id" = %s
+                            WHERE "user_id" = %s AND "is_default"
+                            ORDER BY "clothing_id"
                             ''',
                             (user_id,),)
                 return cur.fetchall()
@@ -143,15 +149,18 @@ def deleteClothing(user_id, clothing_id, closet_id):
             conn.close()
             
 def validateClothing(clothing_id, user_id):
+    # Every item a user owns is in their default closet, so checking there
+    # is enough to prove ownership.
     with get_connection() as conn:
         try:
             with conn.cursor() as cur:
                 cur.execute('''
                             SELECT *
-                            FROM "Clothing" 
-                            JOIN "Storage" using("clothing_id") 
+                            FROM "Clothing"
+                            JOIN "Storage" using("clothing_id")
                             JOIN "Closet" using("closet_id")
                             WHERE "clothing_id"= %s AND "user_id" = %s
+                            AND "is_default"
                             ''',
                             (clothing_id, user_id,),)
                 return cur.fetchone() is not None
