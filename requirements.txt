@@ -1,0 +1,10 @@
+# Python packages Digi Closet needs. Install with:
+#   pip install -r requirements.txt
+# The database and image-storage credentials are NOT here: they go in a .env file
+# in this folder (DATABASE_URL, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
+# AWS_ENDPOINT_URL_S3, AWS_REGION), which is kept out of git.
+
+psycopg[binary]>=3.3,<4     # connects to the PostgreSQL database on Neon
+python-dotenv>=1.2,<2       # reads the .env file
+argon2-cffi>=25.1           # hashes and checks passwords
+boto3>=1.44,<2              # uploads and downloads clothing images (Neon Object Storage)
