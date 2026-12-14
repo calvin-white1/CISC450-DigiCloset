@@ -776,6 +776,21 @@ def delete_wear_date(user_id):
         print("Error:", e)
 
 
+def show_usage_stats(user_id):
+    try:
+        rows = usage.get_usage_stats(user_id)
+    except ERRORS as e:
+        print("Error:", e)
+        return
+    if not rows:
+        print("You have no outfits yet.")
+    for name, times, last in rows:
+        if times == 0:
+            print(f"{name}: never worn")
+        else:
+            print(f"{name}: worn {times} time(s), last on {last}")
+
+
 def wear_menu(user_id):
     while True:
         print("\n--- Wear history ---")
@@ -783,6 +798,7 @@ def wear_menu(user_id):
         print("2. View an outfit's wear history")
         print("3. Change a logged date")
         print("4. Delete a logged date")
+        print("5. Most worn outfits")
         print("0. Back")
         choice = input("Choose: ").strip()
         if choice == "1":
@@ -793,6 +809,8 @@ def wear_menu(user_id):
             change_wear_date(user_id)
         elif choice == "4":
             delete_wear_date(user_id)
+        elif choice == "5":
+            show_usage_stats(user_id)
         elif choice == "0":
             return
         else:
