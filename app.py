@@ -325,7 +325,7 @@ def closet_clothing(closet_id):
     uid = current_user_id()
     if not closets.validateCloset(closet_id, uid):
         return jsonify(error="Closet does not exist"), 400
-    rows = _clothing_in_closet(uid, closet_id)
+    rows = clothing.getClothingInCloset(uid, closet_id)
     result = []
     for row in rows:
         item = clothing_dict(row)
