@@ -16,8 +16,8 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-import db  # importing db loads .env, which holds the bucket credentials
-from db import get_connection
+from digicloset import db  # importing db loads .env, which holds the bucket credentials
+from digicloset.db import get_connection
 
 BUCKET = "uploads"
 ALLOWED_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",

@@ -12,10 +12,12 @@ import time
 import psycopg
 from dotenv import load_dotenv
 
-# Read DATABASE_URL and the picture storage keys from the .env file next to this file.
+# Read DATABASE_URL and the picture storage keys from the .env file in the project folder
+# (one folder up from this file).
 # override=True: the .env values win over any AWS_... or DATABASE_URL settings already on
 # the computer (for example someone's own AWS account), so the app always uses our database.
-load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"), override=True)
+PROJECT_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+load_dotenv(os.path.join(PROJECT_FOLDER, ".env"), override=True)
 url = os.getenv("DATABASE_URL")
 
 CONNECT_TIMEOUT = 15  # seconds; Neon can take a few seconds to wake up from sleep

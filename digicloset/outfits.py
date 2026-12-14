@@ -2,7 +2,7 @@ from datetime import date
 
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
-from db import get_connection
+from digicloset.db import get_connection
 
 
 class OutfitItem:

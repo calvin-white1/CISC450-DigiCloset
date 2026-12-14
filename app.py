@@ -19,13 +19,13 @@ from functools import wraps
 from flask import (Flask, Response, jsonify, request, session,
                    send_from_directory)
 
-import closets
-import clothing
-import db
-import images
-import outfits
-import usage
-import users
+from digicloset import closets
+from digicloset import clothing
+from digicloset import db
+from digicloset import images
+from digicloset import outfits
+from digicloset import usage
+from digicloset import users
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 

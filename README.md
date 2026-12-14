@@ -2,22 +2,49 @@
 
 Digital closet project for CISC 450 Database Design.
 
-Digi Closet is a command-line app for keeping track of your clothes. You can sort clothing
-into closets, attach a picture to each item, put items together into outfits, and log the
-days you wore each outfit. Data is stored in a PostgreSQL database on Neon, and pictures are
-stored in Neon Object Storage.
+Digi Closet keeps track of your clothes. You can sort clothing into closets, attach a
+picture to each item, put items together into outfits, and log the days you wore each outfit.
+There are two ways to use it, and both share the same backend and data:
 
-## What you need
+- a **command-line app** (`main.py`), and
+- a **website** (`app.py`), which you open in a browser.
 
-- **Python 3.10 or newer**. Check with `python --version`.
-- **The `.env` file** with the database and image-storage credentials. This file is secret,
-  so it is not in GitHub. The instructor receives it from the group directly.
-- Internet access (the database and pictures are online).
+Data is stored in a PostgreSQL database on Neon, and pictures in Neon Object Storage.
+
+## Everything you need to download
+
+| What | Windows | Mac | Why |
+|---|---|---|---|
+| **Python 3.10 or newer** | [python.org/downloads](https://www.python.org/downloads/). In the installer, tick **"Add python.exe to PATH"**. | [python.org/downloads](https://www.python.org/downloads/) (or `brew install python`) | Runs the app |
+| **Git** (to clone the repo) | [git-scm.com](https://git-scm.com/download/win) | Run `xcode-select --install` in Terminal (or `brew install git`) | Gets the code from GitHub. Not needed if you download the ZIP from GitHub instead. |
+| **The Python packages** in `requirements.txt` | installed in step 3 below | installed in step 3 below | Database, passwords, pictures, website |
+| **The `.env` file** | from the group | from the group | The database and picture-storage passwords. It's secret, so it's not in GitHub. |
+| A web browser | any | any | Only for the website |
+
+Nothing else is needed. The file-choosing window for pictures uses PowerShell on Windows and
+`osascript` on a Mac, which both come with the computer. You also need internet access,
+because the database and pictures are online.
+
+The packages `requirements.txt` installs:
+
+| Package | What it's for |
+|---|---|
+| `psycopg[binary]` | Connects to the PostgreSQL database |
+| `python-dotenv` | Reads the `.env` file |
+| `argon2-cffi` | Hashes and checks passwords |
+| `boto3` | Uploads and downloads clothing pictures |
+| `Flask` | The website's web server |
+| `gunicorn` | The web server Render uses online (skipped on Windows, where it doesn't run) |
 
 ## Setup
 
-1. Download or clone this repository and open a terminal in the `CISC450-DigiCloset` folder.
-2. Put the `.env` file in that same folder (next to `main.py`). It contains these values:
+1. **Get the code.** Clone this repository (or download the ZIP from GitHub and unzip it), then
+   open a terminal in the `CISC450-DigiCloset` folder:
+   ```
+   git clone https://github.com/calvin-white1/CISC450-DigiCloset.git
+   cd CISC450-DigiCloset
+   ```
+2. **Add the `.env` file** to that folder (next to `main.py`). It contains these 5 lines:
    ```
    DATABASE_URL=...
    AWS_ACCESS_KEY_ID=...
@@ -25,33 +52,37 @@ stored in Neon Object Storage.
    AWS_ENDPOINT_URL_S3=...
    AWS_REGION=...
    ```
-3. Install the Python packages:
-   ```
-   pip install -r requirements.txt
-   ```
-   (If `pip` isn't found, try `python -m pip install -r requirements.txt`.)
+   The values in `.env` are always used, even if your computer already has other AWS settings.
+3. **Make a virtual environment and install the packages.** A virtual environment (`.venv`)
+   keeps this project's packages separate from the rest of your computer.
 
-## Run (command-line app)
+   **Windows (PowerShell):**
+   ```
+   py -m venv .venv
+   .venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+   **Mac (Terminal):**
+   ```
+   python3 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.txt
+   ```
 
-```
-python main.py
-```
+## Run the command-line app
+
+**Windows:** `.venv\Scripts\python.exe main.py`
+**Mac:** `.venv/bin/python main.py`
 
 The app first checks that it can reach the database. If it can't, it says why (for example,
 a missing `.env` file or a wrong password) and stops.
 
-## Run (website)
+## Run the website
 
-The same backend is also available as a website. It uses Flask and talks to the same Neon
-database and picture storage, so the `.env` file above is all it needs locally.
-
-```
-python app.py
-```
+**Windows:** `.venv\Scripts\python.exe app.py`
+**Mac:** `.venv/bin/python app.py`
 
 Then open http://localhost:5000 in a browser. Log in or sign up, and you get the same
 features as the command-line app (closets, clothing, pictures, outfits, wear history, account).
-Logging in sets a session cookie; logging out clears it.
+Logging in sets a session cookie; logging out clears it. Press Ctrl+C in the terminal to stop it.
 
 ### Deploying the website on Render
 
@@ -121,25 +152,32 @@ Dates in the future can't be logged, and an outfit can be logged only once per d
 
 ## Files
 
-| File | What it does |
-|---|---|
-| `main.py` | The command-line menus (start the CLI here) |
-| `app.py` | The website: Flask JSON API over the backend, serves the frontend (start the website here) |
-| `static/` | The website frontend (`index.html`, `style.css`, `app.js`) |
-| `render.yaml`, `Procfile` | How Render runs the website |
-| `db.py` | Connects to the database and shows the startup check |
-| `users.py` | Sign up, log in, change password or email, delete account |
-| `closets.py` | Closets |
-| `clothing.py` | Clothing items and which closets they are in |
-| `images.py` | Clothing pictures (upload, view, delete) |
-| `outfits.py` | Outfits, their items, and logging wears |
-| `usage.py` | Changing or deleting logged wears, most worn outfits |
-| `digicloset_schema.sql` | The database tables (matches the live database) |
-| `migrations/` | SQL changes that were applied to the database |
-| `requirements.txt` | Python packages to install |
+```
+CISC450-DigiCloset/
+  main.py              start the command-line app here
+  app.py               start the website here
+  digicloset/          the backend: both main.py and app.py use these
+    db.py                connects to the database, loads .env, startup check
+    users.py             sign up, log in, change password or email, delete account
+    closets.py           closets
+    clothing.py          clothing items and which closets they are in
+    outfits.py           outfits, their items, and logging wears
+    usage.py             changing or deleting logged wears, most worn outfits
+    images.py            clothing pictures (upload, view, delete)
+  static/              the website's page: index.html, style.css, app.js
+  database/
+    schema.sql           the database tables (matches the live database)
+    migrations/          SQL changes that were applied to the database
+  requirements.txt     Python packages to install
+  render.yaml, Procfile  how Render runs the website online
+  .env                 the secret passwords (you add this; it's not in git)
+```
+
+To use a backend module in new code, import it from the package, for example
+`from digicloset import clothing`.
 
 ## Database tables
 
 `Users`, `Closet`, `Clothing`, `Storage` (which closets each item is in), `Outfits`,
 `Wearing` (which items are in each outfit) and `Usage` (the days each outfit was worn).
-See `digicloset_schema.sql` for the full definitions.
+See `database/schema.sql` for the full definitions.

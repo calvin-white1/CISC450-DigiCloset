@@ -10,13 +10,13 @@ import sys
 from datetime import date
 from getpass import getpass
 
-import closets
-import clothing
-import db
-import images
-import outfits
-import usage
-import users
+from digicloset import closets
+from digicloset import clothing
+from digicloset import db
+from digicloset import images
+from digicloset import outfits
+from digicloset import usage
+from digicloset import users
 
 current_user = None  # the logged-in User, or None
 
