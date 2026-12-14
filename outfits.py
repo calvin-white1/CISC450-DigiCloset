@@ -141,6 +141,9 @@ def rename_outfit(user_id, outfit_id, new_name):
     validate_outfit_name(new_name)
 
     closet_id = _get_owned_closet_id(user_id, outfit_id)
+    # Renaming to the name it already has: nothing to change, so not an error
+    if get_outfit(user_id, outfit_id).name == new_name:
+        return "That is already the outfit's name"
     if outfit_name_exists(closet_id, new_name):
         raise ValueError("This closet already has an outfit with that name")
 
