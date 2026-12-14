@@ -5,7 +5,6 @@ Run:  python main.py
 The user never types an ID. Whenever they need to pick a closet, item, outfit
 or date, the app shows a numbered list and they type the number next to it.
 """
-import os
 import subprocess
 import sys
 from datetime import date
@@ -470,38 +469,60 @@ def clothing_menu(user_id):
 
 # ---------- Pictures ----------
 
-def open_file_explorer():
-    """Open the user's Pictures folder: File Explorer on Windows, Finder on a Mac."""
+# The computer's own "choose a file" window, run as a small script.
+# Mac: AppleScript's "choose file", limited to images.
+MAC_PICKER = 'POSIX path of (choose file of type {"public.image"} with prompt "Choose a picture of this clothing item")'
+# Windows: the standard Open dialog from PowerShell, limited to image types, shown on top.
+WINDOWS_PICKER = (
+    "Add-Type -AssemblyName System.Windows.Forms; "
+    "$top = New-Object System.Windows.Forms.Form; $top.TopMost = $true; "
+    "$d = New-Object System.Windows.Forms.OpenFileDialog; "
+    "$d.Title = 'Choose a picture of this clothing item'; "
+    "$d.Filter = 'Images|*.jpg;*.jpeg;*.png;*.gif;*.webp'; "
+    "if ($d.ShowDialog($top) -eq 'OK') { $d.FileName }"
+)
+
+
+def choose_picture_file():
+    """Open the computer's own "choose a file" window (Finder on a Mac, File Explorer on Windows).
+
+    Returns the chosen file's path, or None if the user cancels or the window can't open.
+    """
+    if sys.platform == "darwin":
+        command = ["osascript", "-e", MAC_PICKER]
+    elif sys.platform == "win32":
+        command = ["powershell", "-NoProfile", "-STA", "-Command", WINDOWS_PICKER]
+    else:
+        return None  # other systems: the user types or drags the path instead
     try:
-        if sys.platform == "win32":
-            # "shell:My Pictures" is Windows' name for the Pictures folder, even if it's in OneDrive
-            subprocess.Popen(["explorer.exe", "shell:My Pictures"])
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", os.path.expanduser("~/Pictures")])
-        else:
-            subprocess.Popen(["xdg-open", os.path.expanduser("~")])
-        print("Your Pictures folder is open. If you don't see it, look for it behind this window.")
+        result = subprocess.run(command, capture_output=True, text=True)
     except OSError:
-        print("Couldn't open the folder. Open File Explorer (or Finder) yourself and find the picture.")
+        return None
+    path = result.stdout.strip()  # empty if the user pressed Cancel
+    if path == "":
+        return None
+    return path
 
 
 def add_picture(user_id, clothing_id):
-    print("Find the picture in File Explorer (Finder on a Mac), then drag it into this window,")
-    print("or copy its path and paste it here. Then press Enter.")
-    if ask_yes("Open your Pictures folder now?"):
-        open_file_explorer()
-    while True:  # keep asking until the picture is saved, or the user leaves it blank
-        path = input("Picture file (blank to cancel): ").strip()
-        if path == "":
-            print("No picture added.")
-            return
+    print("Choose the picture in the window that opens (it may open behind this one).")
+    path = choose_picture_file()
+    if path is None:
+        print("No file chosen. You can also drag the picture into this window, or paste its path.")
+    while True:  # keep going until the picture is saved, or the user cancels
+        if path is None:
+            path = input("Picture file (blank to cancel): ").strip()
+            if path == "":
+                print("No picture added.")
+                return
         try:
             print(images.add_image(user_id, clothing_id, path))
             return
         except ValueError as e:
             # Wrong file, wrong type or too big: let them pick another one
             print("Error:", e)
-            print("Please try again.")
+            print("Please try again: drag the picture into this window, or paste its path.")
+            path = None
         except ERRORS as e:
             # The database or picture storage can't be reached: trying again won't help
             print("Error:", e)

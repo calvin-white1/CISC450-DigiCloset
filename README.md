@@ -77,11 +77,11 @@ the app shows a numbered list, and you type the number next to the one you want 
 ### Pictures
 
 In **Clothing > Pictures**, pick an item from the list, then:
-- **Add or replace picture:** find the picture in File Explorer, or Finder on a Mac (the app
-  can open your Pictures folder for you). Then drag the file into the terminal window, or copy
-  its path and paste it (Windows: right-click > **Copy as path**; Mac: right-click, hold
-  Option > **Copy as Pathname**). Press Enter. It must be a .jpg, .jpeg, .png, .gif or .webp file, up to 10 MB.
-  If the file is wrong, the app says why and asks again; a blank answer cancels.
+- **Add or replace picture:** a "choose a file" window opens (Finder on a Mac, File Explorer
+  on Windows) showing only images. Pick the picture and click **Open**. If the window doesn't
+  open or you cancel, you can drag the file into the terminal window or paste its path instead.
+  It must be a .jpg, .jpeg, .png, .gif or .webp file, up to 10 MB. If the file is wrong, the app
+  says why and asks again; a blank answer cancels.
 - **View picture** downloads it and opens it in your computer's image viewer (Photos on
   Windows, Preview on a Mac).
 - **Delete picture** removes it.
