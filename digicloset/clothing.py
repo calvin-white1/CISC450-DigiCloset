@@ -1,8 +1,18 @@
+"""clothing.py: add, view, edit and delete a user's clothing (Clothing and Storage tables).
+
+Rule: the user's Default closet holds ALL of their clothing. An item can also be
+in any number of other closets (one Storage row per closet). Removing an item
+from the Default closet deletes it everywhere.
+Every function takes user_id first and checks the user owns the item/closet.
+"""
 from psycopg.errors import UniqueViolation
 
 from digicloset.db import get_connection
 from digicloset import closets
+
+
 def getClothing(user_id, clothing_id):
+    """Return the item's (type, color, material, user_id) row in a list, or [] if it isn't the user's."""
     # Read from the default closet only (it holds all of the user's clothing),
     # so the item comes back once instead of once per closet it's in.
     with get_connection() as conn:
@@ -25,7 +35,35 @@ def getClothing(user_id, clothing_id):
         finally:
             conn.close()
 
+def getClothingInCloset(user_id, closet_id):
+    """Return the clothing in one of the user's closets as
+    (clothing_id, type, color, material, user_id) rows, same shape as getAllClothing.
+
+    Raises ValueError if the closet isn't the user's.
+    """
+    if not closets.validateCloset(closet_id, user_id):
+        raise ValueError("Closet not found")
+    with get_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute('''
+                            SELECT "clothing_id", "type", "color", "material", "user_id"
+                            FROM "Clothing"
+                            JOIN "Storage" using("clothing_id")
+                            JOIN "Closet" using("closet_id")
+                            WHERE "user_id" = %s AND "closet_id" = %s
+                            ORDER BY "clothing_id"
+                            ''',
+                            (user_id, closet_id),)
+                return cur.fetchall()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
 def getAllClothing(user_id):
+    """Return all of the user's clothing as (clothing_id, type, color, material, user_id) rows."""
     # The default closet holds ALL of a user's clothing, so reading only that
     # closet lists every item exactly once (no duplicates from other closets).
     with get_connection() as conn:
@@ -48,6 +86,7 @@ def getAllClothing(user_id):
             conn.close()
         
 def updateClothing(user_id, clothing_id, clothing_type, clothing_color, clothing_material):
+    """Change an item's type, color and material. Raises ValueError if blank or not the user's."""
     # Check the text before touching the database (raises ValueError if any is blank)
     clothing_type, clothing_color, clothing_material = validateFields(clothing_type, clothing_color, clothing_material)
     with get_connection() as conn:
@@ -71,6 +110,7 @@ def updateClothing(user_id, clothing_id, clothing_type, clothing_color, clothing
             conn.close()
 
 def addClothing(user_id, clothing_type, color, clothing_material, closet_id):
+    """Create a new item in closet_id (and the Default closet) and return its clothing_id."""
     if not closets.validateCloset(closet_id, user_id): raise ValueError("Closet not found")
     # Check the text before touching the database (raises ValueError if any is blank)
     clothing_type, color, clothing_material = validateFields(clothing_type, color, clothing_material)
@@ -114,6 +154,7 @@ def addClothing(user_id, clothing_type, color, clothing_material, closet_id):
             conn.close()
 
 def deleteClothing(user_id, clothing_id, closet_id):
+    """Remove an item from one closet. From the Default closet, this deletes the item everywhere."""
     if not closets.validateCloset(closet_id, user_id): raise ValueError("Closet not found")
     with get_connection() as conn:
         try:
@@ -182,6 +223,7 @@ def addToCloset(user_id, clothing_id, closet_id):
             conn.close()
 
 def validateClothing(clothing_id, user_id):
+    """Return True if the item belongs to the user."""
     # Every item a user owns is in their default closet, so checking there
     # is enough to prove ownership.
     with get_connection() as conn:
@@ -203,6 +245,7 @@ def validateClothing(clothing_id, user_id):
             conn.close()
 
 def validateFields(clothing_type, color, material):
+    """Strip the three text fields and raise ValueError if any is blank. Returns the stripped values."""
     """Strip spaces from type, color and material and return them.
 
     Raises ValueError if any of them is blank (the database also rejects blanks).
