@@ -8,6 +8,8 @@ Every function takes user_id first and checks the user owns the item.
 """
 import mimetypes
 import os
+import subprocess
+import sys
 import tempfile
 
 import boto3
@@ -51,12 +53,22 @@ def _check_owner(user_id, clothing_id):
             raise ValueError("Clothing item not found")
 
 
+# Error codes that mean the bucket keys in .env are wrong, old, or for another branch
+BAD_KEY_CODES = ("InvalidAccessKeyId", "SignatureDoesNotMatch", "AccessDenied", "403")
+
+
 def _storage_call(action):
-    """Run a bucket operation, turning connection errors into StorageError."""
+    """Run a bucket operation, turning connection and key errors into StorageError."""
     try:
         return action()
-    except ClientError:
-        raise  # handled by the caller (e.g. "not found")
+    except ClientError as e:
+        code = e.response.get("Error", {}).get("Code", "")
+        if code in BAD_KEY_CODES:
+            raise StorageError("The picture storage keys in your .env file are wrong or out of date. "
+                               "Get the current .env from your group and try again.") from None
+        if code in ("NoSuchKey", "404", "NotFound"):
+            raise  # "no picture": handled by the caller
+        raise StorageError(f"Image storage error ({code}). Please try again later.") from None
     except BotoCoreError as e:
         raise StorageError(f"Can't reach image storage. Check your internet connection. ({type(e).__name__})") from None
 
@@ -65,12 +77,17 @@ def clean_path(file_path):
     """Tidy up a path that was dragged or pasted into the terminal.
 
     Dragging a file into PowerShell can add "& " in front and quotes around it,
-    and "Copy as path" in File Explorer adds double quotes. This removes them.
+    "Copy as path" in File Explorer adds double quotes, and dragging into the
+    Mac Terminal puts a backslash before each space. This removes them.
     """
     file_path = file_path.strip()
     if file_path.startswith("& "):
         file_path = file_path[2:].strip()
-    return file_path.strip('"').strip("'")
+    file_path = file_path.strip('"').strip("'")
+    if os.sep == "/":
+        # Mac/Linux: dragging a file into Terminal writes spaces as "\ "
+        file_path = file_path.replace("\\ ", " ")
+    return file_path
 
 
 def add_image(user_id, clothing_id, file_path):
@@ -129,7 +146,12 @@ def download_image(user_id, clothing_id, folder=None):
 def open_image(user_id, clothing_id):
     """Download the item's picture and open it in the computer's default image viewer."""
     path = download_image(user_id, clothing_id)
-    os.startfile(path)  # Windows: opens with the default app for that file type
+    if sys.platform == "win32":
+        os.startfile(path)                     # Windows: opens with the default image app
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", path])       # Mac: opens in Preview (or the default app)
+    else:
+        subprocess.Popen(["xdg-open", path])   # Linux
     return path
 
 

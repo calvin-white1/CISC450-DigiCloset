@@ -6,6 +6,8 @@ The user never types an ID. Whenever they need to pick a closet, item, outfit
 or date, the app shows a numbered list and they type the number next to it.
 """
 import os
+import subprocess
+import sys
 from datetime import date
 from getpass import getpass
 
@@ -469,20 +471,24 @@ def clothing_menu(user_id):
 # ---------- Pictures ----------
 
 def open_file_explorer():
-    """Open File Explorer at the user's Pictures folder (or their home folder)."""
-    folder = os.path.join(os.path.expanduser("~"), "Pictures")
-    if not os.path.isdir(folder):
-        folder = os.path.expanduser("~")
+    """Open the user's Pictures folder: File Explorer on Windows, Finder on a Mac."""
     try:
-        os.startfile(folder)  # Windows: opens the folder in File Explorer
-    except (AttributeError, OSError):
-        print("Couldn't open File Explorer. Open it yourself and find the picture.")
+        if sys.platform == "win32":
+            # "shell:My Pictures" is Windows' name for the Pictures folder, even if it's in OneDrive
+            subprocess.Popen(["explorer.exe", "shell:My Pictures"])
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", os.path.expanduser("~/Pictures")])
+        else:
+            subprocess.Popen(["xdg-open", os.path.expanduser("~")])
+        print("Your Pictures folder is open. If you don't see it, look for it behind this window.")
+    except OSError:
+        print("Couldn't open the folder. Open File Explorer (or Finder) yourself and find the picture.")
 
 
 def add_picture(user_id, clothing_id):
-    print("Find the picture in File Explorer, then drag it into this window,")
-    print("or right-click it, choose \"Copy as path\" and paste it here. Then press Enter.")
-    if ask_yes("Open File Explorer now?"):
+    print("Find the picture in File Explorer (Finder on a Mac), then drag it into this window,")
+    print("or copy its path and paste it here. Then press Enter.")
+    if ask_yes("Open your Pictures folder now?"):
         open_file_explorer()
     while True:  # keep asking until the picture is saved, or the user leaves it blank
         path = input("Picture file (blank to cancel): ").strip()
