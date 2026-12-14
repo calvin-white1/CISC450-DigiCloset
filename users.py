@@ -252,8 +252,8 @@ def userName_exists(userName):
 def validate_password(password):
     if len(password) < 8:
         raise ValueError("Password must be at least 8 characters long")
-    if len(password) > 64:
-        raise ValueError("Password must be 64 characters or fewer")
+    if len(password) > 12:
+        raise ValueError("Password must be 12 characters or fewer")
     if not any(char.isdigit() for char in password):
         raise ValueError("Password must contain at least one digit")
     if not any(char.isupper() for char in password):

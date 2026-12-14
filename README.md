@@ -74,7 +74,7 @@ Every screen is a numbered menu: type the number and press Enter. `0` goes back.
 
 1. **Sign up** with a username, email and password. Rules:
    - Username: 5 to 20 letters and numbers, no spaces
-   - Password: 8 to 64 characters with an uppercase letter, a lowercase letter, a number and a
+   - Password: 8 to 12 characters with an uppercase letter, a lowercase letter, a number and a
      special character (like `!`)
 2. **Log in.** Every new account gets a closet called **Default**.
 3. From the main menu:
@@ -105,10 +105,13 @@ the app shows a numbered list, and you type the number next to the one you want 
 ### Pictures
 
 In **Clothing > Pictures**, pick an item from the list, then:
-- **Add or replace picture** opens a file window that only shows images
-  (.jpg, .jpeg, .png, .gif, .webp, up to 10 MB). If the window can't open, you can type the
-  file's path or drag the file onto the terminal.
-- **View picture** downloads it and opens it in your computer's image viewer (Windows).
+- **Add or replace picture:** a "choose a file" window opens (Finder on a Mac, File Explorer
+  on Windows) showing only images. Pick the picture and click **Open**. If the window doesn't
+  open or you cancel, you can drag the file into the terminal window or paste its path instead.
+  It must be a .jpg, .jpeg, .png, .gif or .webp file, up to 10 MB. If the file is wrong, the app
+  says why and asks again; a blank answer cancels.
+- **View picture** downloads it and opens it in your computer's image viewer (Photos on
+  Windows, Preview on a Mac).
 - **Delete picture** removes it.
 
 ### Dates
