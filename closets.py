@@ -164,3 +164,18 @@ def validateName(closetName):
         raise ValueError("Closet Name must be at least 5 characters long and no more than 20")
     if not closetName.isalnum():
         raise ValueError("Closet Name must contain only alphanumeric characters")
+
+def validateCloset(closet_id, user_id):
+    with get_connection() as conn:
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    'SELECT * FROM "Closet" WHERE closet_id = %s AND user_id = %s',
+                    (closet_id, user_id),
+                )
+                return cursor.fetchone() is not None
+        except Exception:
+            return False
+        finally:
+            conn.close()
+    
