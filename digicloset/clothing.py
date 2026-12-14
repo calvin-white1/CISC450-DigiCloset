@@ -1,7 +1,7 @@
 from psycopg.errors import UniqueViolation
 
-from db import get_connection
-import closets
+from digicloset.db import get_connection
+from digicloset import closets
 def getClothing(user_id, clothing_id):
     # Read from the default closet only (it holds all of the user's clothing),
     # so the item comes back once instead of once per closet it's in.

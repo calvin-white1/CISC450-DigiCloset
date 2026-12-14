@@ -1,0 +1,26 @@
+# Render deployment config for the Digi Closet website.
+# In the Render dashboard: New -> Blueprint, point it at this repo, and Render reads
+# this file. Set the secret environment variables (marked sync: false) there; they are
+# NOT stored in git. The database and bucket credentials are the same ones from .env.
+services:
+  - type: web
+    name: digicloset
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.5"
+      - key: SECRET_KEY          # signs the login session cookie
+        generateValue: true      # Render makes a strong random value
+      - key: DATABASE_URL        # Neon Postgres connection string
+        sync: false
+      - key: AWS_ACCESS_KEY_ID   # Neon Object Storage (clothing pictures)
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_ENDPOINT_URL_S3
+        sync: false
+      - key: AWS_REGION
+        sync: false

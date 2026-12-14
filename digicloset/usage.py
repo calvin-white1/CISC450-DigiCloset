@@ -6,8 +6,8 @@ function takes user_id first and checks the user owns the outfit.
 """
 from psycopg.errors import UniqueViolation
 
-from db import get_connection
-from outfits import _get_owned_closet_id, validate_date_worn
+from digicloset.db import get_connection
+from digicloset.outfits import _get_owned_closet_id, validate_date_worn
 
 
 def update_wear(user_id, outfit_id, old_date, new_date):

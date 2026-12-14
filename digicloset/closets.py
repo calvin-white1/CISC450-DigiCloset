@@ -1,6 +1,6 @@
-from db import get_connection
+from digicloset.db import get_connection
 
-import users
+from digicloset import users
 
 
 

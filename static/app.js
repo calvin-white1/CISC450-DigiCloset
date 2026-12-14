@@ -1,0 +1,634 @@
+"use strict";
+
+/* Digi Closet frontend: a small single-page app that talks to the Flask API.
+   Sessions are cookie-based, so every fetch uses credentials: "same-origin". */
+
+// ---------- API helper ----------
+
+async function api(path, { method = "GET", json, form } = {}) {
+  const opts = { method, credentials: "same-origin", headers: {} };
+  if (json !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(json);
+  } else if (form !== undefined) {
+    opts.body = form; // FormData: browser sets the multipart header
+  }
+  const res = await fetch("/api/" + path, opts);
+  let data = {};
+  try { data = await res.json(); } catch (_) { /* no body */ }
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+// ---------- DOM helpers ----------
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
+    else if (v !== null && v !== undefined) node.setAttribute(k, v);
+  }
+  for (const c of [].concat(children)) {
+    if (c == null) continue;
+    node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+  }
+  return node;
+}
+
+let toastTimer;
+function toast(message, kind = "ok") {
+  const t = $("#toast");
+  t.textContent = message;
+  t.className = kind;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add("hidden"), 3500);
+}
+
+// Run an async action, showing any backend error as a toast.
+async function guard(action) {
+  try { await action(); }
+  catch (e) {
+    if (e.status === 401) { showAuth(); toast("Please log in.", "err"); }
+    else toast(e.message, "err");
+  }
+}
+
+// ---------- Modal ----------
+
+function openModal(title, bodyNodes, { onConfirm, confirmText = "Save", confirmClass = "" } = {}) {
+  $("#modal-title").textContent = title;
+  const body = $("#modal-body");
+  body.innerHTML = "";
+  [].concat(bodyNodes).forEach((n) => body.appendChild(n));
+
+  const actions = el("div", { class: "modal-actions" }, [
+    el("button", { class: "secondary", type: "button", text: "Cancel", onclick: closeModal }),
+  ]);
+  if (onConfirm) {
+    actions.appendChild(el("button", {
+      class: confirmClass, type: "button", text: confirmText,
+      onclick: () => guard(async () => { if ((await onConfirm()) !== false) closeModal(); }),
+    }));
+  }
+  body.appendChild(actions);
+  $("#modal-overlay").classList.remove("hidden");
+}
+function closeModal() { $("#modal-overlay").classList.add("hidden"); }
+$("#modal-overlay").addEventListener("click", (e) => { if (e.target.id === "modal-overlay") closeModal(); });
+
+function field(label, name, type = "text", value = "") {
+  const input = el("input", { name, type, value });
+  const wrap = el("label", { text: label });
+  wrap.appendChild(input);
+  return { wrap, input };
+}
+
+// ---------- App state ----------
+
+let state = { user: null, closets: [], defaultClosetId: null };
+
+// ---------- View routing ----------
+
+const VIEWS = ["closets", "clothing", "outfits", "account"];
+
+function showView(name) {
+  VIEWS.forEach((v) => $(`#${v}-view`).classList.toggle("hidden", v !== name));
+  $("#auth-view").classList.add("hidden");
+  $$("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
+  if (name === "closets") loadClosets();
+  if (name === "clothing") loadClothing();
+  if (name === "outfits") loadOutfits();
+  if (name === "account") loadAccount();
+}
+
+function showAuth() {
+  state.user = null;
+  $("#topbar").classList.add("hidden");
+  VIEWS.forEach((v) => $(`#${v}-view`).classList.add("hidden"));
+  $("#auth-view").classList.remove("hidden");
+}
+
+function enterApp(user) {
+  state.user = user;
+  $("#topbar").classList.remove("hidden");
+  $("#whoami").textContent = user.username;
+  showView("closets");
+}
+
+$$("#nav button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
+
+// ---------- Auth UI ----------
+
+$("#tab-login").addEventListener("click", () => switchAuthTab("login"));
+$("#tab-signup").addEventListener("click", () => switchAuthTab("signup"));
+
+function switchAuthTab(which) {
+  $("#tab-login").classList.toggle("active", which === "login");
+  $("#tab-signup").classList.toggle("active", which === "signup");
+  $("#login-form").classList.toggle("hidden", which !== "login");
+  $("#signup-form").classList.toggle("hidden", which !== "signup");
+}
+
+$("#login-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target;
+  guard(async () => {
+    const user = await api("login", { method: "POST", json: {
+      username: f.username.value, password: f.password.value } });
+    f.reset();
+    enterApp(user);
+  });
+});
+
+$("#signup-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target;
+  guard(async () => {
+    const user = await api("signup", { method: "POST", json: {
+      username: f.username.value, email: f.email.value, password: f.password.value } });
+    f.reset();
+    toast("Account created. Welcome!");
+    enterApp(user);
+  });
+});
+
+$("#logout-btn").addEventListener("click", () => guard(async () => {
+  await api("logout", { method: "POST" });
+  showAuth();
+}));
+
+// ---------- Closets ----------
+
+async function loadClosets() {
+  const { closets } = await api("closets");
+  state.closets = closets;
+  const def = closets.find((c) => c.is_default);
+  state.defaultClosetId = def ? def.closet_id : null;
+
+  const list = $("#closet-list");
+  list.innerHTML = "";
+  if (!closets.length) { list.appendChild(el("li", { class: "empty", text: "No closets yet." })); return; }
+
+  for (const c of closets) {
+    const actions = el("div", { class: "row-actions" }, [
+      el("button", { class: "link", text: "View clothing", onclick: () => viewClosetClothing(c) }),
+    ]);
+    if (!c.is_default) {
+      actions.appendChild(el("button", { class: "link", text: "Rename", onclick: () => renameCloset(c) }));
+      actions.appendChild(el("button", { class: "link", text: "Delete", onclick: () => deleteCloset(c) }));
+    }
+    const title = el("span", { class: "title", text: c.name });
+    const head = el("div", {}, [title]);
+    if (c.is_default) head.appendChild(el("span", { class: "badge default", text: "Default" }));
+    list.appendChild(el("li", { class: "card row" }, [head, actions]));
+  }
+}
+
+function addCloset() {
+  const { wrap, input } = field("Closet name", "name");
+  openModal("New closet", [wrap, el("p", { class: "hint", text: "5-20 letters/numbers, no spaces." })], {
+    confirmText: "Create",
+    onConfirm: async () => {
+      await api("closets", { method: "POST", json: { name: input.value } });
+      toast("Closet created.");
+      loadClosets();
+    },
+  });
+  setTimeout(() => input.focus(), 0);
+}
+$("#add-closet-btn").addEventListener("click", addCloset);
+
+function renameCloset(c) {
+  const { wrap, input } = field("New name", "name", "text", c.name);
+  openModal(`Rename "${c.name}"`, [wrap], {
+    onConfirm: async () => {
+      const r = await api(`closets/${c.closet_id}`, { method: "PUT", json: { name: input.value } });
+      toast(r.message || "Renamed.");
+      loadClosets();
+    },
+  });
+}
+
+function deleteCloset(c) {
+  openModal(`Delete "${c.name}"?`, [
+    el("p", { class: "hint", text: "Its clothing moves to Default. Its outfits and their wear history are deleted." }),
+  ], {
+    confirmText: "Delete", confirmClass: "danger-btn",
+    onConfirm: async () => {
+      const r = await api(`closets/${c.closet_id}`, { method: "DELETE" });
+      toast(r.message || "Deleted.");
+      loadClosets();
+    },
+  });
+}
+
+async function viewClosetClothing(c) {
+  const { clothing } = await api(`closets/${c.closet_id}/clothing`);
+  const body = [];
+  if (!clothing.length) body.push(el("p", { class: "empty", text: "No clothing in this closet." }));
+  else {
+    const ul = el("ul", { class: "plain" });
+    for (const it of clothing) ul.appendChild(el("li", {}, [clothingLabel(it)]));
+    body.push(ul);
+  }
+  openModal(`Clothing in ${c.name}`, body);
+}
+
+// ---------- Clothing ----------
+
+function clothingLabel(it) {
+  return `${it.color} ${it.type} (${it.material})`;
+}
+
+async function loadClothing() {
+  // Keep the closet filter dropdown in sync with the user's closets.
+  if (!state.closets.length) {
+    const { closets } = await api("closets");
+    state.closets = closets;
+    const def = closets.find((c) => c.is_default);
+    state.defaultClosetId = def ? def.closet_id : null;
+  }
+  const filter = $("#clothing-filter");
+  const current = filter.value;
+  filter.innerHTML = '<option value="">All my clothing</option>';
+  for (const c of state.closets) {
+    filter.appendChild(el("option", { value: c.closet_id, text: c.name }));
+  }
+  filter.value = current;
+
+  const list = $("#clothing-list");
+  list.innerHTML = "";
+  let items;
+  if (filter.value) {
+    items = (await api(`closets/${filter.value}/clothing`)).clothing;
+  } else {
+    items = (await api("clothing")).clothing;
+  }
+  if (!items.length) { list.appendChild(el("li", { class: "empty", text: "No clothing yet." })); return; }
+
+  for (const it of items) {
+    const card = el("li", { class: "card" });
+    if (it.has_image) {
+      card.appendChild(el("img", { class: "thumb", src: `/api/clothing/${it.clothing_id}/image`, alt: clothingLabel(it) }));
+    } else {
+      card.appendChild(el("div", { class: "thumb placeholder", text: "No picture" }));
+    }
+    card.appendChild(el("div", { class: "title", text: clothingLabel(it) }));
+    card.appendChild(el("div", { class: "row-actions" }, [
+      el("button", { class: "link", text: "Edit", onclick: () => editClothing(it) }),
+      el("button", { class: "link", text: "Picture", onclick: () => pictureModal(it) }),
+      el("button", { class: "link", text: "Closets", onclick: () => clothingClosets(it) }),
+    ]));
+    list.appendChild(card);
+  }
+}
+$("#clothing-filter").addEventListener("change", () => guard(loadClothing));
+
+function addClothing() {
+  if (!state.closets.length) { toast("Create a closet first.", "err"); return; }
+  const type = field("Type (shirt, pants...)", "type");
+  const color = field("Color", "color");
+  const material = field("Material", "material");
+  const closetSel = el("select", { name: "closet" });
+  for (const c of state.closets) closetSel.appendChild(el("option", { value: c.closet_id, text: c.name }));
+  const closetLabel = el("label", { text: "Closet" });
+  closetLabel.appendChild(closetSel);
+
+  openModal("Add clothing", [type.wrap, color.wrap, material.wrap, closetLabel], {
+    confirmText: "Add",
+    onConfirm: async () => {
+      await api("clothing", { method: "POST", json: {
+        type: type.input.value, color: color.input.value,
+        material: material.input.value, closet_id: Number(closetSel.value) } });
+      toast("Clothing added (also in Default).");
+      loadClothing();
+    },
+  });
+  setTimeout(() => type.input.focus(), 0);
+}
+$("#add-clothing-btn").addEventListener("click", addClothing);
+
+function editClothing(it) {
+  const type = field("Type", "type", "text", it.type);
+  const color = field("Color", "color", "text", it.color);
+  const material = field("Material", "material", "text", it.material);
+  openModal("Edit clothing", [type.wrap, color.wrap, material.wrap], {
+    onConfirm: async () => {
+      const r = await api(`clothing/${it.clothing_id}`, { method: "PUT", json: {
+        type: type.input.value, color: color.input.value, material: material.input.value } });
+      toast(r.message || "Updated.");
+      loadClothing();
+    },
+  });
+}
+
+function pictureModal(it) {
+  const body = [];
+  if (it.has_image) {
+    body.push(el("img", { class: "thumb", src: `/api/clothing/${it.clothing_id}/image?t=${Date.now()}` }));
+  } else {
+    body.push(el("p", { class: "hint", text: "No picture yet." }));
+  }
+  const fileInput = el("input", { type: "file", accept: ".jpg,.jpeg,.png,.gif,.webp" });
+  const fileLabel = el("label", { text: "Choose an image (jpg, png, gif, webp; max 10 MB)" });
+  fileLabel.appendChild(fileInput);
+  body.push(fileLabel);
+
+  const uploadBtn = el("button", { type: "button", text: it.has_image ? "Replace picture" : "Upload picture",
+    onclick: () => guard(async () => {
+      if (!fileInput.files.length) { toast("Pick a file first.", "err"); return; }
+      const form = new FormData();
+      form.append("image", fileInput.files[0]);
+      const r = await api(`clothing/${it.clothing_id}/image`, { method: "POST", form });
+      toast(r.message || "Saved.");
+      closeModal();
+      loadClothing();
+    }) });
+  body.push(uploadBtn);
+
+  if (it.has_image) {
+    body.push(el("button", { type: "button", class: "danger-btn", text: "Delete picture",
+      onclick: () => guard(async () => {
+        const r = await api(`clothing/${it.clothing_id}/image`, { method: "DELETE" });
+        toast(r.message || "Deleted.");
+        closeModal();
+        loadClothing();
+      }) }));
+  }
+  openModal(`Picture for ${clothingLabel(it)}`, body);
+}
+
+async function clothingClosets(it) {
+  const body = [];
+  const addSel = el("select", {});
+  for (const c of state.closets) addSel.appendChild(el("option", { value: c.closet_id, text: c.name }));
+  const addRow = el("div", { class: "row" }, [
+    addSel,
+    el("button", { type: "button", text: "Add to closet", onclick: () => guard(async () => {
+      const r = await api(`clothing/${it.clothing_id}/closets`, { method: "POST", json: { closet_id: Number(addSel.value) } });
+      toast(r.message || "Added.");
+      closeModal();
+      loadClothing();
+    }) }),
+  ]);
+  body.push(el("p", { class: "hint", text: "Put this item in another closet, or remove it from one. Removing it from Default deletes it everywhere." }));
+  body.push(addRow);
+
+  const ul = el("ul", { class: "plain" });
+  for (const c of state.closets) {
+    ul.appendChild(el("li", {}, [
+      el("span", { text: c.name + (c.is_default ? " (Default)" : "") }),
+      el("button", { class: "link", text: "Remove", onclick: () => removeFromCloset(it, c) }),
+    ]));
+  }
+  body.push(ul);
+  openModal(`Closets for ${clothingLabel(it)}`, body);
+}
+
+function removeFromCloset(it, c) {
+  const warning = c.is_default
+    ? "This is your Default closet: the item will be deleted from ALL closets and outfits, and its picture removed."
+    : "The item stays in your other closets.";
+  openModal(`Remove from ${c.name}?`, [el("p", { class: "hint", text: warning })], {
+    confirmText: "Remove", confirmClass: "danger-btn",
+    onConfirm: async () => {
+      const r = await api(`clothing/${it.clothing_id}/closets/${c.closet_id}`, { method: "DELETE" });
+      toast(r.message || "Removed.");
+      loadClothing();
+    },
+  });
+}
+
+// ---------- Outfits ----------
+
+async function loadOutfits() {
+  if (!state.closets.length) {
+    state.closets = (await api("closets")).closets;
+    const def = state.closets.find((c) => c.is_default);
+    state.defaultClosetId = def ? def.closet_id : null;
+  }
+  const closetName = (id) => {
+    const c = state.closets.find((x) => x.closet_id === id);
+    return c ? c.name : "a closet";
+  };
+  const { outfits } = await api("outfits");
+  const list = $("#outfit-list");
+  list.innerHTML = "";
+  if (!outfits.length) { list.appendChild(el("li", { class: "empty", text: "No outfits yet." })); return; }
+
+  for (const o of outfits) {
+    const head = el("div", {}, [
+      el("div", { class: "title", text: o.name }),
+      el("div", { class: "sub", text: `in ${closetName(o.closet_id)} - ${o.items.length} item(s)` }),
+    ]);
+    const actions = el("div", { class: "row-actions" }, [
+      el("button", { class: "link", text: "Items", onclick: () => outfitItems(o) }),
+      el("button", { class: "link", text: "Wear log", onclick: () => wearLog(o) }),
+      el("button", { class: "link", text: "Rename", onclick: () => renameOutfit(o) }),
+      el("button", { class: "link", text: "Delete", onclick: () => deleteOutfit(o) }),
+    ]);
+    list.appendChild(el("li", { class: "card row" }, [head, actions]));
+  }
+}
+
+function createOutfit() {
+  if (!state.closets.length) { toast("Create a closet first.", "err"); return; }
+  const { wrap, input } = field("Outfit name", "name");
+  const closetSel = el("select", {});
+  for (const c of state.closets) closetSel.appendChild(el("option", { value: c.closet_id, text: c.name }));
+  const closetLabel = el("label", { text: "Closet" });
+  closetLabel.appendChild(closetSel);
+  openModal("New outfit", [wrap, closetLabel, el("p", { class: "hint", text: "Up to 20 characters." })], {
+    confirmText: "Create",
+    onConfirm: async () => {
+      await api("outfits", { method: "POST", json: { name: input.value, closet_id: Number(closetSel.value) } });
+      toast("Outfit created.");
+      loadOutfits();
+    },
+  });
+  setTimeout(() => input.focus(), 0);
+}
+$("#add-outfit-btn").addEventListener("click", createOutfit);
+
+function renameOutfit(o) {
+  const { wrap, input } = field("New name", "name", "text", o.name);
+  openModal(`Rename "${o.name}"`, [wrap], {
+    onConfirm: async () => {
+      const r = await api(`outfits/${o.outfit_id}`, { method: "PUT", json: { name: input.value } });
+      toast(r.message || "Renamed.");
+      loadOutfits();
+    },
+  });
+}
+
+function deleteOutfit(o) {
+  openModal(`Delete "${o.name}"?`, [el("p", { class: "hint", text: "This also deletes its wear history." })], {
+    confirmText: "Delete", confirmClass: "danger-btn",
+    onConfirm: async () => {
+      const r = await api(`outfits/${o.outfit_id}`, { method: "DELETE" });
+      toast(r.message || "Deleted.");
+      loadOutfits();
+    },
+  });
+}
+
+async function outfitItems(o) {
+  // Items already in the outfit, plus items available from its closet to add.
+  const inOutfit = o.items;
+  const closetClothing = (await api(`closets/${o.closet_id}/clothing`)).clothing;
+  const inIds = new Set(inOutfit.map((i) => i.clothing_id));
+  const available = closetClothing.filter((i) => !inIds.has(i.clothing_id));
+
+  const body = [];
+  body.push(el("div", { class: "title", text: "Items in this outfit" }));
+  if (!inOutfit.length) body.push(el("p", { class: "hint", text: "None yet." }));
+  else {
+    const ul = el("ul", { class: "plain" });
+    for (const it of inOutfit) {
+      ul.appendChild(el("li", {}, [
+        el("span", { text: clothingLabel(it) }),
+        el("button", { class: "link", text: "Remove", onclick: () => guard(async () => {
+          await api(`outfits/${o.outfit_id}/items/${it.clothing_id}`, { method: "DELETE" });
+          toast("Removed from outfit.");
+          closeModal();
+          const fresh = (await api(`outfits?closet_id=${o.closet_id}`)).outfits.find((x) => x.outfit_id === o.outfit_id);
+          if (fresh) outfitItems(fresh);
+          loadOutfits();
+        }) }),
+      ]));
+    }
+    body.push(ul);
+  }
+
+  body.push(el("div", { class: "title", text: "Add from this closet" }));
+  body.push(el("p", { class: "hint", text: "Only items in the outfit's closet can be added." }));
+  if (!available.length) body.push(el("p", { class: "hint", text: "Nothing available to add." }));
+  else {
+    const addSel = el("select", {});
+    for (const it of available) addSel.appendChild(el("option", { value: it.clothing_id, text: clothingLabel(it) }));
+    body.push(el("div", { class: "row" }, [
+      addSel,
+      el("button", { type: "button", text: "Add", onclick: () => guard(async () => {
+        await api(`outfits/${o.outfit_id}/items`, { method: "POST", json: { clothing_id: Number(addSel.value) } });
+        toast("Added to outfit.");
+        closeModal();
+        const fresh = (await api(`outfits?closet_id=${o.closet_id}`)).outfits.find((x) => x.outfit_id === o.outfit_id);
+        if (fresh) outfitItems(fresh);
+        loadOutfits();
+      }) }),
+    ]));
+  }
+  openModal(`${o.name}: items`, body);
+}
+
+async function wearLog(o) {
+  const { dates } = await api(`outfits/${o.outfit_id}/wears`);
+  const body = [];
+
+  const dateInput = el("input", { type: "date" });
+  const logLabel = el("label", { text: "Log a day worn (blank = today)" });
+  logLabel.appendChild(dateInput);
+  body.push(logLabel);
+  body.push(el("button", { type: "button", text: "Log wear", onclick: () => guard(async () => {
+    await api(`outfits/${o.outfit_id}/wears`, { method: "POST", json: { date: dateInput.value } });
+    toast("Wear logged.");
+    closeModal();
+    wearLog(o);
+  }) }));
+
+  body.push(el("div", { class: "title", text: `Worn ${dates.length} time(s)` }));
+  if (dates.length) {
+    const ul = el("ul", { class: "plain" });
+    for (const d of dates) {
+      ul.appendChild(el("li", {}, [
+        el("span", { text: d }),
+        el("button", { class: "link", text: "Change", onclick: () => changeWear(o, d) }),
+      ]));
+    }
+    body.push(ul);
+  }
+  openModal(`${o.name}: wear history`, body);
+}
+
+function changeWear(o, oldDate) {
+  const input = el("input", { type: "date", value: oldDate });
+  const lbl = el("label", { text: "New date" });
+  lbl.appendChild(input);
+  openModal(`Change ${oldDate}`, [lbl], {
+    confirmText: "Change",
+    onConfirm: async () => {
+      const r = await api(`outfits/${o.outfit_id}/wears`, { method: "PUT", json: { old_date: oldDate, new_date: input.value } });
+      toast(r.message || "Updated.");
+      closeModal();
+      wearLog(o);
+      return false; // we re-open the wear log ourselves
+    },
+  });
+}
+
+// ---------- Account ----------
+
+function loadAccount() {
+  $("#acct-username").textContent = state.user.username;
+  $("#acct-email").textContent = state.user.email;
+}
+
+$("#email-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target;
+  guard(async () => {
+    const r = await api("account/email", { method: "POST", json: { email: f.email.value } });
+    toast(r.message || "Email updated.");
+    const me = await api("me");
+    if (me.user) { state.user = me.user; loadAccount(); }
+    f.reset();
+  });
+});
+
+$("#password-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target;
+  guard(async () => {
+    const r = await api("account/password", { method: "POST", json: {
+      old_password: f.old_password.value, new_password: f.new_password.value } });
+    toast(r.message || "Password updated.");
+    f.reset();
+  });
+});
+
+$("#delete-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target;
+  openModal("Delete your account?", [
+    el("p", { class: "hint", text: "This permanently deletes everything. There is no undo." }),
+  ], {
+    confirmText: "Delete forever", confirmClass: "danger-btn",
+    onConfirm: async () => {
+      const r = await api("account/delete", { method: "POST", json: { password: f.password.value } });
+      toast(r.message || "Account deleted.");
+      f.reset();
+      showAuth();
+    },
+  });
+});
+
+// ---------- Startup ----------
+
+(async function init() {
+  try {
+    const { user } = await api("me");
+    if (user) enterApp(user);
+    else showAuth();
+  } catch (_) {
+    showAuth();
+  }
+})();
