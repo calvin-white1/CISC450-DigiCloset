@@ -245,7 +245,6 @@ def validateClothing(clothing_id, user_id):
             conn.close()
 
 def validateFields(clothing_type, color, material):
-    """Strip the three text fields and raise ValueError if any is blank. Returns the stripped values."""
     """Strip spaces from type, color and material and return them.
 
     Raises ValueError if any of them is blank (the database also rejects blanks).

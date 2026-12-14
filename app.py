@@ -110,6 +110,7 @@ def closet_dict(closet):
         "closet_id": closet.closet_id,
         "name": closet.closetName,
         "is_default": closet.is_default,
+        "item_count": closet.item_count,
     }
 
 
@@ -268,7 +269,7 @@ def closet_clothing(closet_id):
     uid = current_user_id()
     if not closets.validateCloset(closet_id, uid):
         return jsonify(error="Closet does not exist"), 400
-    rows = _clothing_in_closet(uid, closet_id)
+    rows = clothing.getClothingInCloset(uid, closet_id)
     return jsonify(clothing=[clothing_dict(r) for r in rows])
 
 
@@ -365,6 +366,18 @@ def list_outfits():
     return jsonify(outfits=[outfit_dict(o) for o in found])
 
 
+@app.get("/api/outfits/stats")
+@login_required
+def outfit_stats():
+    """Every outfit with how many times it was worn and the last date, most worn first."""
+    rows = usage.get_usage_stats(current_user_id())
+    return jsonify(stats=[
+        {"name": name, "times_worn": times,
+         "last_worn": last.isoformat() if last else None}
+        for name, times, last in rows
+    ])
+
+
 @app.post("/api/outfits")
 @login_required
 def create_outfit():
@@ -432,22 +445,11 @@ def change_wear(outfit_id):
 @app.delete("/api/outfits/<int:outfit_id>/wears/<worn>")
 @login_required
 def delete_wear(outfit_id, worn):
-    # delete_wear is planned in usage.py but not written yet (same as the CLI).
-    if not hasattr(usage, "delete_wear"):
-        return jsonify(error="Deleting a logged date isn't available yet."), 501
     msg = usage.delete_wear(current_user_id(), outfit_id, parse_date(worn))
     return jsonify(message=msg)
 
 
-# ---------- Internal helpers that touch optional backend features ----------
-
-def _clothing_in_closet(user_id, closet_id):
-    """Clothing in one closet. Falls back to all clothing until clothing.getClothingInCloset
-    exists (same fallback the CLI uses)."""
-    if hasattr(clothing, "getClothingInCloset"):
-        return clothing.getClothingInCloset(user_id, closet_id)
-    return clothing.getAllClothing(user_id)
-
+# ---------- Internal helpers ----------
 
 def _safe_has_image(user_id, clothing_id):
     """True if the item has a picture; False if storage isn't set up or is unreachable,

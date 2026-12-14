@@ -186,7 +186,8 @@ async function loadClosets() {
       actions.appendChild(el("button", { class: "link", text: "Rename", onclick: () => renameCloset(c) }));
       actions.appendChild(el("button", { class: "link", text: "Delete", onclick: () => deleteCloset(c) }));
     }
-    const title = el("span", { class: "title", text: c.name });
+    const count = c.item_count === 1 ? "1 item" : `${c.item_count} items`;
+    const title = el("span", { class: "title", text: `${c.name} - ${count}` });
     const head = el("div", {}, [title]);
     if (c.is_default) head.appendChild(el("span", { class: "badge default", text: "Default" }));
     list.appendChild(el("li", { class: "card row" }, [head, actions]));
@@ -551,7 +552,10 @@ async function wearLog(o) {
     for (const d of dates) {
       ul.appendChild(el("li", {}, [
         el("span", { text: d }),
-        el("button", { class: "link", text: "Change", onclick: () => changeWear(o, d) }),
+        el("div", {}, [
+          el("button", { class: "link", text: "Change", onclick: () => changeWear(o, d) }),
+          el("button", { class: "link", text: "Delete", onclick: () => deleteWear(o, d) }),
+        ]),
       ]));
     }
     body.push(ul);
@@ -574,6 +578,38 @@ function changeWear(o, oldDate) {
     },
   });
 }
+
+function deleteWear(o, worn) {
+  openModal(`Delete ${worn}?`, [el("p", { class: "hint", text: `Removes this day from ${o.name}'s wear history.` })], {
+    confirmText: "Delete", confirmClass: "danger-btn",
+    onConfirm: async () => {
+      const r = await api(`outfits/${o.outfit_id}/wears/${worn}`, { method: "DELETE" });
+      toast(r.message || "Deleted.");
+      closeModal();
+      wearLog(o);
+      return false; // we re-open the wear log ourselves
+    },
+  });
+}
+
+async function mostWorn() {
+  const { stats } = await api("outfits/stats");
+  const body = [];
+  if (!stats.length) {
+    body.push(el("p", { class: "hint", text: "You have no outfits yet." }));
+  } else {
+    const ul = el("ul", { class: "plain" });
+    for (const s of stats) {
+      const detail = s.times_worn === 0
+        ? "never worn"
+        : `worn ${s.times_worn} time(s), last on ${s.last_worn}`;
+      ul.appendChild(el("li", {}, [el("span", { class: "title", text: s.name }), el("span", { text: detail })]));
+    }
+    body.push(ul);
+  }
+  openModal("Most worn outfits", body);
+}
+$("#most-worn-btn").addEventListener("click", () => guard(mostWorn));
 
 // ---------- Account ----------
 
