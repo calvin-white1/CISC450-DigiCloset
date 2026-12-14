@@ -68,6 +68,31 @@ def choose(labels, prompt):
     return None
 
 
+def ask_new_password(prompt):
+    """Ask for a new password until it follows the rules and is typed the same twice.
+
+    getpass hides the password while typing. Returns the password, or None if the
+    user leaves it blank to cancel.
+    """
+    print("Passwords need 8 to 64 characters with an uppercase letter, a lowercase letter,")
+    print("a number and a special character (like !).")
+    while True:
+        pw = getpass(prompt + " (blank to cancel): ")
+        if pw == "":
+            print("Cancelled.")
+            return None
+        try:
+            users.validate_password(pw)  # the same check users.py uses when saving
+        except ValueError as e:
+            print("Error:", e)
+            print("Please try again.")
+            continue
+        if getpass("Confirm password: ") != pw:
+            print("Passwords don't match. Please try again.")
+            continue
+        return pw
+
+
 def clothing_label(row):
     """How one clothing row is shown, e.g. 'black shirt (cotton)'.
     row = (clothing_id, type, color, material, ...)"""
@@ -190,9 +215,8 @@ def pick_wear_date(user_id, outfit_id, prompt):
 def sign_up():
     name = input("Username: ")
     email = input("Email: ")
-    pw = getpass("Password: ")  # hidden while typing
-    if getpass("Confirm password: ") != pw:
-        print("Passwords don't match.")
+    pw = ask_new_password("Password")
+    if pw is None:
         return
     try:
         user = users.create_user(name, pw, email)
@@ -709,9 +733,8 @@ def wear_menu(user_id):
 
 def change_password(user_id):
     old = getpass("Current password: ")
-    new = getpass("New password: ")
-    if getpass("Confirm new password: ") != new:
-        print("Passwords don't match.")
+    new = ask_new_password("New password")
+    if new is None:
         return
     try:
         print(users.update_password(user_id, old, new))
