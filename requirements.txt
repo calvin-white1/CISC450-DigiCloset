@@ -8,3 +8,5 @@ psycopg[binary]>=3.3,<4     # connects to the PostgreSQL database on Neon
 python-dotenv>=1.2,<2       # reads the .env file
 argon2-cffi>=25.1           # hashes and checks passwords
 boto3>=1.44,<2              # uploads and downloads clothing images (Neon Object Storage)
+Flask>=3.0,<4               # the web server for the website
+gunicorn>=23.0,<24          # production web server used on Render

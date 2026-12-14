@@ -31,7 +31,7 @@ stored in Neon Object Storage.
    ```
    (If `pip` isn't found, try `python -m pip install -r requirements.txt`.)
 
-## Run
+## Run (command-line app)
 
 ```
 python main.py
@@ -39,6 +39,34 @@ python main.py
 
 The app first checks that it can reach the database. If it can't, it says why (for example,
 a missing `.env` file or a wrong password) and stops.
+
+## Run (website)
+
+The same backend is also available as a website. It uses Flask and talks to the same Neon
+database and picture storage, so the `.env` file above is all it needs locally.
+
+```
+python app.py
+```
+
+Then open http://localhost:5000 in a browser. Log in or sign up, and you get the same
+features as the command-line app (closets, clothing, pictures, outfits, wear history, account).
+Logging in sets a session cookie; logging out clears it.
+
+### Deploying the website on Render
+
+[Render](https://render.com) runs the website so others can use it over the internet.
+
+1. Push this repository to GitHub.
+2. In Render: **New -> Blueprint**, pick this repository. Render reads `render.yaml` and
+   creates a web service that installs `requirements.txt` and runs `gunicorn app:app`.
+3. In the service's **Environment** settings, fill in the secret values (they are not in git):
+   `DATABASE_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`,
+   `AWS_REGION` — the same values as in your `.env`. `SECRET_KEY` is generated for you.
+4. Render builds and gives you a public URL.
+
+Locally, `SECRET_KEY` is optional (a random one is used each run, so sessions reset on
+restart). On Render, keep the generated `SECRET_KEY` so logins survive restarts.
 
 ## Using the app
 
@@ -92,7 +120,10 @@ Dates in the future can't be logged, and an outfit can be logged only once per d
 
 | File | What it does |
 |---|---|
-| `main.py` | The menus (start the app here) |
+| `main.py` | The command-line menus (start the CLI here) |
+| `app.py` | The website: Flask JSON API over the backend, serves the frontend (start the website here) |
+| `static/` | The website frontend (`index.html`, `style.css`, `app.js`) |
+| `render.yaml`, `Procfile` | How Render runs the website |
 | `db.py` | Connects to the database and shows the startup check |
 | `users.py` | Sign up, log in, change password or email, delete account |
 | `closets.py` | Closets |

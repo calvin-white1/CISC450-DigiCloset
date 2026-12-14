@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Digi Closet</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="topbar" class="hidden">
+    <div class="brand">Digi Closet</div>
+    <nav id="nav">
+      <button data-view="closets">Closets</button>
+      <button data-view="clothing">Clothing</button>
+      <button data-view="outfits">Outfits</button>
+      <button data-view="account">Account</button>
+    </nav>
+    <div class="user-area">
+      <span id="whoami"></span>
+      <button id="logout-btn" class="secondary">Log out</button>
+    </div>
+  </header>
+
+  <!-- Toast / message banner -->
+  <div id="toast" class="hidden"></div>
+
+  <main id="main">
+    <!-- ============ Auth view ============ -->
+    <section id="auth-view" class="view">
+      <div class="auth-card">
+        <h1>Digi Closet</h1>
+        <div class="tabs">
+          <button id="tab-login" class="tab active">Log in</button>
+          <button id="tab-signup" class="tab">Sign up</button>
+        </div>
+
+        <form id="login-form" class="auth-form">
+          <label>Username <input name="username" autocomplete="username" required></label>
+          <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+          <button type="submit">Log in</button>
+        </form>
+
+        <form id="signup-form" class="auth-form hidden">
+          <label>Username <input name="username" autocomplete="username" required></label>
+          <label>Email <input name="email" type="email" autocomplete="email" required></label>
+          <label>Password <input name="password" type="password" autocomplete="new-password" required></label>
+          <p class="hint">5-20 letters/numbers for the username. Password: 8-64 chars with an
+            uppercase, a lowercase, a number and a special character.</p>
+          <button type="submit">Create account</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ============ Closets view ============ -->
+    <section id="closets-view" class="view hidden">
+      <div class="view-head">
+        <h2>Closets</h2>
+        <button id="add-closet-btn">+ New closet</button>
+      </div>
+      <p class="hint">The Default closet holds all your clothing and can't be deleted.
+        Names are 5-20 letters/numbers, no spaces.</p>
+      <ul id="closet-list" class="card-list"></ul>
+    </section>
+
+    <!-- ============ Clothing view ============ -->
+    <section id="clothing-view" class="view hidden">
+      <div class="view-head">
+        <h2>Clothing</h2>
+        <div>
+          <label class="inline">Show:
+            <select id="clothing-filter"><option value="">All my clothing</option></select>
+          </label>
+          <button id="add-clothing-btn">+ Add clothing</button>
+        </div>
+      </div>
+      <ul id="clothing-list" class="card-list grid"></ul>
+    </section>
+
+    <!-- ============ Outfits view ============ -->
+    <section id="outfits-view" class="view hidden">
+      <div class="view-head">
+        <h2>Outfits</h2>
+        <button id="add-outfit-btn">+ New outfit</button>
+      </div>
+      <p class="hint">An outfit belongs to one closet. Only items in that closet can be added to it.</p>
+      <ul id="outfit-list" class="card-list"></ul>
+    </section>
+
+    <!-- ============ Account view ============ -->
+    <section id="account-view" class="view hidden">
+      <h2>Account</h2>
+      <div class="card">
+        <p><strong>Username:</strong> <span id="acct-username"></span></p>
+        <p><strong>Email:</strong> <span id="acct-email"></span></p>
+      </div>
+
+      <div class="card">
+        <h3>Change email</h3>
+        <form id="email-form">
+          <label>New email <input name="email" type="email" required></label>
+          <button type="submit">Update email</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Change password</h3>
+        <form id="password-form">
+          <label>Current password <input name="old_password" type="password" required></label>
+          <label>New password <input name="new_password" type="password" required></label>
+          <button type="submit">Update password</button>
+        </form>
+      </div>
+
+      <div class="card danger">
+        <h3>Delete account</h3>
+        <p class="hint">This deletes your account, closets, clothing, outfits and history. It can't be undone.</p>
+        <form id="delete-form">
+          <label>Confirm with your password <input name="password" type="password" required></label>
+          <button type="submit" class="danger-btn">Delete my account</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ Modal ============ -->
+  <div id="modal-overlay" class="hidden">
+    <div id="modal">
+      <div id="modal-title"></div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

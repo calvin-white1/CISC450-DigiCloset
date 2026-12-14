@@ -110,6 +110,43 @@ def add_image(user_id, clothing_id, file_path):
     return "Image saved"
 
 
+def add_image_bytes(user_id, clothing_id, data, filename):
+    """Upload a picture from in-memory bytes (used by the website's file upload).
+
+    Works like add_image but takes the file's bytes and original name instead of a
+    path on disk, so it runs on a server where there is no local file. Raises
+    ValueError if the item isn't the user's, the type isn't supported, or it's too big.
+    """
+    _check_owner(user_id, clothing_id)
+    ext = os.path.splitext(filename or "")[1].lower()
+    if ext not in ALLOWED_TYPES:
+        raise ValueError("Image must be a .jpg, .jpeg, .png, .gif or .webp file")
+    if len(data) == 0:
+        raise ValueError("The image file is empty")
+    if len(data) > MAX_BYTES:
+        raise ValueError("Image must be 10 MB or smaller")
+
+    s3 = _client()
+    _storage_call(lambda: s3.put_object(Bucket=BUCKET, Key=_key(clothing_id),
+                                        Body=data, ContentType=ALLOWED_TYPES[ext]))
+    return "Image saved"
+
+
+def get_image_bytes(user_id, clothing_id):
+    """Return (bytes, content_type) for the item's picture, for serving over HTTP.
+
+    Raises ValueError if the item isn't the user's or has no picture.
+    """
+    _check_owner(user_id, clothing_id)
+    s3 = _client()
+    try:
+        obj = _storage_call(lambda: s3.get_object(Bucket=BUCKET, Key=_key(clothing_id)))
+    except ClientError:
+        raise ValueError("This item has no image") from None
+    content_type = obj.get("ContentType", "application/octet-stream")
+    return obj["Body"].read(), content_type
+
+
 def has_image(user_id, clothing_id):
     """Return True if the user's clothing item has a picture."""
     _check_owner(user_id, clothing_id)
