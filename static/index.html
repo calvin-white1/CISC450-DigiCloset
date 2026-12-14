@@ -11,7 +11,6 @@
     <div class="brand">Digi Closet</div>
     <nav id="nav">
       <button data-view="closets">Closets</button>
-      <button data-view="clothing">Clothing</button>
       <button data-view="outfits">Outfits</button>
       <button data-view="account">Account</button>
     </nav>
@@ -57,22 +56,22 @@
         <h2>Closets</h2>
         <button id="add-closet-btn">+ New closet</button>
       </div>
-      <p class="hint">The Default closet holds all your clothing and can't be deleted.
-        Names are 5-20 letters/numbers, no spaces.</p>
+      <p class="hint">"All my clothing" holds every item you own and can't be deleted.
+        Click a closet to see and manage the clothing inside it.
+        New closet names are 5-20 letters/numbers, no spaces.</p>
       <ul id="closet-list" class="card-list"></ul>
     </section>
 
-    <!-- ============ Clothing view ============ -->
-    <section id="clothing-view" class="view hidden">
+    <!-- ============ Closet detail view (clothing in one closet) ============ -->
+    <section id="closet-detail-view" class="view hidden">
       <div class="view-head">
-        <h2>Clothing</h2>
         <div>
-          <label class="inline">Show:
-            <select id="clothing-filter"><option value="">All my clothing</option></select>
-          </label>
-          <button id="add-clothing-btn">+ Add clothing</button>
+          <button id="closet-back-btn" class="link">&larr; Closets</button>
+          <h2 id="closet-detail-name" style="display:inline-block; margin-left:0.5rem;"></h2>
         </div>
+        <button id="add-clothing-btn">+ Add clothing</button>
       </div>
+      <p id="closet-detail-hint" class="hint"></p>
       <ul id="clothing-list" class="card-list grid"></ul>
     </section>
 

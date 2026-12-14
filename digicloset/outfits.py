@@ -166,6 +166,66 @@ def rename_outfit(user_id, outfit_id, new_name):
     return "Outfit renamed successfully"
 
 
+def move_outfit(user_id, outfit_id, new_closet_id):
+    """Move one of the user's outfits to another of their closets, keeping its items,
+    name and wear history.
+
+    An outfit's items must live in the same closet as the outfit (a database rule),
+    so this also makes sure each item is in the destination closet, adding it there
+    if needed. The item stays in its other closets too. Raises ValueError if the
+    outfit or destination closet isn't the user's, or the destination already has an
+    outfit with this name.
+    """
+    old_closet_id = _get_owned_closet_id(user_id, outfit_id)  # raises if not the user's
+    if new_closet_id == old_closet_id:
+        return "The outfit is already in that closet"
+    if not closet_belongs_to_user(new_closet_id, user_id):
+        raise ValueError("Closet does not exist")
+
+    outfit = get_outfit(user_id, outfit_id)
+    if outfit_name_exists(new_closet_id, outfit.name):
+        raise ValueError("That closet already has an outfit with that name")
+
+    item_ids = [item.clothing_id for item in outfit.items]
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cursor:
+            # The Wearing rows point at (outfit_id, old_closet_id). Drop them first so
+            # the outfit's closet can change without breaking the foreign keys.
+            cursor.execute('DELETE FROM "Wearing" WHERE outfit_id = %s', (outfit_id,))
+
+            # Move the outfit itself.
+            cursor.execute(
+                'UPDATE "Outfits" SET closet_id = %s WHERE outfit_id = %s',
+                (new_closet_id, outfit_id),
+            )
+
+            # Put each item into the destination closet if it isn't already there,
+            # then re-link it to the outfit under the new closet.
+            for clothing_id in item_ids:
+                cursor.execute(
+                    'INSERT INTO "Storage" (clothing_id, closet_id) VALUES (%s, %s) '
+                    'ON CONFLICT (clothing_id, closet_id) DO NOTHING',
+                    (clothing_id, new_closet_id),
+                )
+                cursor.execute(
+                    'INSERT INTO "Wearing" (outfit_id, clothing_id, closet_id) '
+                    'VALUES (%s, %s, %s)',
+                    (outfit_id, clothing_id, new_closet_id),
+                )
+        conn.commit()
+    except UniqueViolation:
+        conn.rollback()
+        raise ValueError("That closet already has an outfit with that name") from None
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return "Outfit moved successfully"
+
+
 def delete_outfit(user_id, outfit_id):
     """Delete one of the user's outfits.
 

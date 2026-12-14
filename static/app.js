@@ -98,14 +98,21 @@ let state = { user: null, closets: [], defaultClosetId: null };
 
 // ---------- View routing ----------
 
-const VIEWS = ["closets", "clothing", "outfits", "account"];
+// Top-level views reachable from the nav, plus "closet-detail" which is opened by
+// clicking a closet (it has no nav button of its own).
+const VIEWS = ["closets", "closet-detail", "outfits", "account"];
+const NAV_VIEWS = ["closets", "outfits", "account"];
+
+// The closet whose clothing is currently open in the detail view.
+let currentCloset = null;
 
 function showView(name) {
   VIEWS.forEach((v) => $(`#${v}-view`).classList.toggle("hidden", v !== name));
   $("#auth-view").classList.add("hidden");
-  $$("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
+  // "closet-detail" lights up the Closets nav button, since it lives under Closets.
+  const navActive = name === "closet-detail" ? "closets" : name;
+  $$("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === navActive));
   if (name === "closets") loadClosets();
-  if (name === "clothing") loadClothing();
   if (name === "outfits") loadOutfits();
   if (name === "account") loadAccount();
 }
@@ -179,18 +186,32 @@ async function loadClosets() {
   if (!closets.length) { list.appendChild(el("li", { class: "empty", text: "No closets yet." })); return; }
 
   for (const c of closets) {
-    const actions = el("div", { class: "row-actions" }, [
-      el("button", { class: "link", text: "View clothing", onclick: () => viewClosetClothing(c) }),
-    ]);
+    // Rename/Delete sit on the right; clicking anywhere else on the card opens it.
+    const actions = el("div", { class: "row-actions" });
     if (!c.is_default) {
-      actions.appendChild(el("button", { class: "link", text: "Rename", onclick: () => renameCloset(c) }));
-      actions.appendChild(el("button", { class: "link", text: "Delete", onclick: () => deleteCloset(c) }));
+      actions.appendChild(el("button", { class: "link", text: "Rename",
+        onclick: (e) => { e.stopPropagation(); renameCloset(c); } }));
+      actions.appendChild(el("button", { class: "link", text: "Delete",
+        onclick: (e) => { e.stopPropagation(); deleteCloset(c); } }));
     }
-    const title = el("span", { class: "title", text: c.name });
+    const title = el("span", { class: "title", text: closetName(c) });
     const head = el("div", {}, [title]);
-    if (c.is_default) head.appendChild(el("span", { class: "badge default", text: "Default" }));
-    list.appendChild(el("li", { class: "card row" }, [head, actions]));
+    if (c.is_default) head.appendChild(el("span", { class: "badge default", text: "every item" }));
+
+    const card = el("li", { class: "card row clickable", onclick: () => openCloset(c) }, [head, actions]);
+    list.appendChild(card);
   }
+}
+
+// Open one closet's clothing in the full detail view.
+function openCloset(c) {
+  currentCloset = c;
+  $("#closet-detail-name").textContent = closetName(c);
+  $("#closet-detail-hint").textContent = c.is_default
+    ? "Every item you own. Removing an item here deletes it everywhere."
+    : `Clothing in ${closetName(c)}. "Add clothing" puts a new item in this closet (and in All my clothing).`;
+  showView("closet-detail");
+  loadClothing();
 }
 
 function addCloset() {
@@ -206,6 +227,7 @@ function addCloset() {
   setTimeout(() => input.focus(), 0);
 }
 $("#add-closet-btn").addEventListener("click", addCloset);
+$("#closet-back-btn").addEventListener("click", () => showView("closets"));
 
 function renameCloset(c) {
   const { wrap, input } = field("New name", "name", "text", c.name);
@@ -220,7 +242,7 @@ function renameCloset(c) {
 
 function deleteCloset(c) {
   openModal(`Delete "${c.name}"?`, [
-    el("p", { class: "hint", text: "Its clothing moves to Default. Its outfits and their wear history are deleted." }),
+    el("p", { class: "hint", text: "Its clothing stays in All my clothing. Its outfits and their wear history are deleted." }),
   ], {
     confirmText: "Delete", confirmClass: "danger-btn",
     onConfirm: async () => {
@@ -231,50 +253,32 @@ function deleteCloset(c) {
   });
 }
 
-async function viewClosetClothing(c) {
-  const { clothing } = await api(`closets/${c.closet_id}/clothing`);
-  const body = [];
-  if (!clothing.length) body.push(el("p", { class: "empty", text: "No clothing in this closet." }));
-  else {
-    const ul = el("ul", { class: "plain" });
-    for (const it of clothing) ul.appendChild(el("li", {}, [clothingLabel(it)]));
-    body.push(ul);
-  }
-  openModal(`Clothing in ${c.name}`, body);
-}
-
-// ---------- Clothing ----------
+// ---------- Clothing (shown inside a closet's detail view) ----------
 
 function clothingLabel(it) {
   return `${it.color} ${it.type} (${it.material})`;
 }
 
-async function loadClothing() {
-  // Keep the closet filter dropdown in sync with the user's closets.
-  if (!state.closets.length) {
-    const { closets } = await api("closets");
-    state.closets = closets;
-    const def = closets.find((c) => c.is_default);
-    state.defaultClosetId = def ? def.closet_id : null;
-  }
-  const filter = $("#clothing-filter");
-  const current = filter.value;
-  filter.innerHTML = '<option value="">All my clothing</option>';
-  for (const c of state.closets) {
-    filter.appendChild(el("option", { value: c.closet_id, text: c.name }));
-  }
-  filter.value = current;
+// The default closet is shown to the user as "All my clothing" everywhere,
+// since it holds every item.
+function closetName(c) {
+  return c.is_default ? "All my clothing" : c.name;
+}
+function closetNameById(id) {
+  const c = state.closets.find((x) => x.closet_id === id);
+  return c ? closetName(c) : "a closet";
+}
 
+// Load the clothing for the closet currently open in the detail view.
+async function loadClothing() {
+  if (!currentCloset) return;
   const list = $("#clothing-list");
   list.innerHTML = "";
-  let items;
-  if (filter.value) {
-    items = (await api(`closets/${filter.value}/clothing`)).clothing;
-  } else {
-    items = (await api("clothing")).clothing;
+  const items = (await api(`closets/${currentCloset.closet_id}/clothing`)).clothing;
+  if (!items.length) {
+    list.appendChild(el("li", { class: "empty", text: "No clothing in this closet yet." }));
+    return;
   }
-  if (!items.length) { list.appendChild(el("li", { class: "empty", text: "No clothing yet." })); return; }
-
   for (const it of items) {
     const card = el("li", { class: "card" });
     if (it.has_image) {
@@ -291,25 +295,26 @@ async function loadClothing() {
     list.appendChild(card);
   }
 }
-$("#clothing-filter").addEventListener("change", () => guard(loadClothing));
 
+// Add a clothing item to the closet currently open. New items always go to the
+// open closet (and the backend also puts them in All my clothing).
 function addClothing() {
-  if (!state.closets.length) { toast("Create a closet first.", "err"); return; }
+  if (!currentCloset) { toast("Open a closet first.", "err"); return; }
   const type = field("Type (shirt, pants...)", "type");
   const color = field("Color", "color");
   const material = field("Material", "material");
-  const closetSel = el("select", { name: "closet" });
-  for (const c of state.closets) closetSel.appendChild(el("option", { value: c.closet_id, text: c.name }));
-  const closetLabel = el("label", { text: "Closet" });
-  closetLabel.appendChild(closetSel);
+  const where = currentCloset.is_default
+    ? "It goes into All my clothing."
+    : `It goes into ${closetName(currentCloset)} and All my clothing.`;
 
-  openModal("Add clothing", [type.wrap, color.wrap, material.wrap, closetLabel], {
+  openModal(`Add clothing to ${closetName(currentCloset)}`,
+    [type.wrap, color.wrap, material.wrap, el("p", { class: "hint", text: where })], {
     confirmText: "Add",
     onConfirm: async () => {
       await api("clothing", { method: "POST", json: {
         type: type.input.value, color: color.input.value,
-        material: material.input.value, closet_id: Number(closetSel.value) } });
-      toast("Clothing added (also in Default).");
+        material: material.input.value, closet_id: currentCloset.closet_id } });
+      toast("Clothing added.");
       loadClothing();
     },
   });
@@ -370,7 +375,11 @@ function pictureModal(it) {
 async function clothingClosets(it) {
   const body = [];
   const addSel = el("select", {});
-  for (const c of state.closets) addSel.appendChild(el("option", { value: c.closet_id, text: c.name }));
+  // You can't "add to" All my clothing: every item is already there.
+  for (const c of state.closets) {
+    if (c.is_default) continue;
+    addSel.appendChild(el("option", { value: c.closet_id, text: closetName(c) }));
+  }
   const addRow = el("div", { class: "row" }, [
     addSel,
     el("button", { type: "button", text: "Add to closet", onclick: () => guard(async () => {
@@ -386,8 +395,8 @@ async function clothingClosets(it) {
   const ul = el("ul", { class: "plain" });
   for (const c of state.closets) {
     ul.appendChild(el("li", {}, [
-      el("span", { text: c.name + (c.is_default ? " (Default)" : "") }),
-      el("button", { class: "link", text: "Remove", onclick: () => removeFromCloset(it, c) }),
+      el("span", { text: closetName(c) }),
+      el("button", { class: "link", text: c.is_default ? "Delete item" : "Remove", onclick: () => removeFromCloset(it, c) }),
     ]));
   }
   body.push(ul);
@@ -396,10 +405,11 @@ async function clothingClosets(it) {
 
 function removeFromCloset(it, c) {
   const warning = c.is_default
-    ? "This is your Default closet: the item will be deleted from ALL closets and outfits, and its picture removed."
+    ? "This deletes the item everywhere: from all closets and outfits, and its picture too."
     : "The item stays in your other closets.";
-  openModal(`Remove from ${c.name}?`, [el("p", { class: "hint", text: warning })], {
-    confirmText: "Remove", confirmClass: "danger-btn",
+  const title = c.is_default ? `Delete ${clothingLabel(it)}?` : `Remove from ${closetName(c)}?`;
+  openModal(title, [el("p", { class: "hint", text: warning })], {
+    confirmText: c.is_default ? "Delete" : "Remove", confirmClass: "danger-btn",
     onConfirm: async () => {
       const r = await api(`clothing/${it.clothing_id}/closets/${c.closet_id}`, { method: "DELETE" });
       toast(r.message || "Removed.");
@@ -416,38 +426,150 @@ async function loadOutfits() {
     const def = state.closets.find((c) => c.is_default);
     state.defaultClosetId = def ? def.closet_id : null;
   }
-  const closetName = (id) => {
-    const c = state.closets.find((x) => x.closet_id === id);
-    return c ? c.name : "a closet";
-  };
   const { outfits } = await api("outfits");
   const list = $("#outfit-list");
   list.innerHTML = "";
-  if (!outfits.length) { list.appendChild(el("li", { class: "empty", text: "No outfits yet." })); return; }
+  if (!outfits.length) { list.appendChild(el("li", { class: "empty", text: "No outfits yet. Create one to start stacking items." })); return; }
 
-  for (const o of outfits) {
-    const head = el("div", {}, [
-      el("div", { class: "title", text: o.name }),
-      el("div", { class: "sub", text: `in ${closetName(o.closet_id)} - ${o.items.length} item(s)` }),
-    ]);
-    const actions = el("div", { class: "row-actions" }, [
-      el("button", { class: "link", text: "Items", onclick: () => outfitItems(o) }),
-      el("button", { class: "link", text: "Wear log", onclick: () => wearLog(o) }),
-      el("button", { class: "link", text: "Rename", onclick: () => renameOutfit(o) }),
-      el("button", { class: "link", text: "Delete", onclick: () => deleteOutfit(o) }),
-    ]);
-    list.appendChild(el("li", { class: "card row" }, [head, actions]));
+  for (const o of outfits) list.appendChild(outfitCard(o));
+}
+
+// One outfit as a card: a name header, a vertical stack of its items (each with a
+// thumbnail box), and an inline "add another" row. Editing happens on the card.
+function outfitCard(o) {
+  const card = el("li", { class: "card outfit-card" });
+
+  // Header: name + where it lives + a "..." menu for rename/delete/wear log.
+  const menuBtn = el("button", { class: "outfit-menu-btn", title: "More", text: "\u22EF",
+    onclick: () => outfitMenu(o) });
+  const head = el("div", { class: "outfit-head" }, [
+    el("div", {}, [
+      el("div", { class: "outfit-name", text: o.name }),
+      el("div", { class: "outfit-where", text: closetNameById(o.closet_id) }),
+    ]),
+    menuBtn,
+  ]);
+  card.appendChild(head);
+
+  // The stack of items.
+  const stack = el("div", { class: "item-stack" });
+  if (!o.items.length) {
+    stack.appendChild(el("div", { class: "item-empty", text: "No items yet." }));
+  } else {
+    for (const it of o.items) stack.appendChild(itemRow(o, it));
   }
+  card.appendChild(stack);
+
+  // The inline "+ ... add another" row.
+  card.appendChild(addItemRow(o));
+  return card;
+}
+
+function itemRow(o, it) {
+  const box = it.has_image
+    ? el("img", { class: "item-box", src: `/api/clothing/${it.clothing_id}/image`, alt: clothingLabel(it) })
+    : el("div", { class: "item-box placeholder", text: "\u25A1" });
+  return el("div", { class: "item-row" }, [
+    box,
+    el("div", { class: "item-name" }, [
+      el("div", { text: `${it.color} ${it.type}` }),
+      el("div", { class: "item-sub", text: it.material }),
+    ]),
+    el("button", { class: "item-remove", title: "Remove from outfit", text: "Remove",
+      onclick: () => guard(async () => {
+        await api(`outfits/${o.outfit_id}/items/${it.clothing_id}`, { method: "DELETE" });
+        toast("Removed from outfit.");
+        loadOutfits();
+      }) }),
+  ]);
+}
+
+// "+ ... add another": clicking it reveals a dropdown of items available from the
+// outfit's own closet (the only items the backend allows), then adds the chosen one.
+function addItemRow(o) {
+  const wrap = el("div", { class: "add-item-row" });
+  const trigger = el("button", { class: "add-trigger", text: "" }, [
+    el("span", { class: "add-plus", text: "+" }),
+    el("span", { text: "\u2026 add another" }),
+  ]);
+  trigger.addEventListener("click", () => guard(async () => {
+    const closetClothing = (await api(`closets/${o.closet_id}/clothing`)).clothing;
+    const inIds = new Set(o.items.map((i) => i.clothing_id));
+    const available = closetClothing.filter((i) => !inIds.has(i.clothing_id));
+
+    wrap.innerHTML = "";
+    if (!available.length) {
+      wrap.appendChild(el("div", { class: "item-empty",
+        text: `Nothing left to add from ${closetNameById(o.closet_id)}.` }));
+      const back = el("button", { class: "link", text: "Close", onclick: () => resetAddRow(o, wrap) });
+      wrap.appendChild(back);
+      return;
+    }
+    const sel = el("select", {});
+    for (const it of available) sel.appendChild(el("option", { value: it.clothing_id, text: clothingLabel(it) }));
+    const picker = el("div", { class: "add-picker" }, [
+      sel,
+      el("button", { type: "button", text: "Add", onclick: () => guard(async () => {
+        await api(`outfits/${o.outfit_id}/items`, { method: "POST", json: { clothing_id: Number(sel.value) } });
+        toast("Added to outfit.");
+        loadOutfits();
+      }) }),
+      el("button", { type: "button", class: "secondary", text: "Cancel", onclick: () => resetAddRow(o, wrap) }),
+    ]);
+    wrap.appendChild(picker);
+    sel.focus();
+  }));
+  wrap.appendChild(trigger);
+  return wrap;
+}
+
+function resetAddRow(o, wrap) {
+  const fresh = addItemRow(o);
+  wrap.replaceWith(fresh);
+}
+
+// The "..." menu on an outfit card: rename, move, wear log, delete.
+function outfitMenu(o) {
+  openModal(o.name, [
+    el("div", { class: "row-actions", style: "flex-direction:column; align-items:stretch; gap:0.5rem;" }, [
+      el("button", { class: "secondary", text: "Rename outfit", onclick: () => { closeModal(); renameOutfit(o); } }),
+      el("button", { class: "secondary", text: "Move to another closet", onclick: () => { closeModal(); moveOutfit(o); } }),
+      el("button", { class: "secondary", text: "Wear log", onclick: () => { closeModal(); wearLog(o); } }),
+      el("button", { class: "danger-btn", text: "Delete outfit", onclick: () => { closeModal(); deleteOutfit(o); } }),
+    ]),
+  ]);
+}
+
+// Move an outfit to a different closet without rebuilding it. Its items come along
+// (added to the new closet if they weren't there), and its wear history is kept.
+function moveOutfit(o) {
+  const others = state.closets.filter((c) => c.closet_id !== o.closet_id);
+  if (!others.length) { toast("You have no other closet to move it to.", "err"); return; }
+  const sel = el("select", {});
+  for (const c of others) sel.appendChild(el("option", { value: c.closet_id, text: closetName(c) }));
+  const lbl = el("label", { text: "Move to" });
+  lbl.appendChild(sel);
+  openModal(`Move "${o.name}"`, [
+    lbl,
+    el("p", { class: "hint", text: "The outfit keeps its items and wear history. Items not already in the new closet are added to it." }),
+  ], {
+    confirmText: "Move",
+    onConfirm: async () => {
+      const r = await api(`outfits/${o.outfit_id}`, { method: "PUT", json: { closet_id: Number(sel.value) } });
+      toast(r.message || "Moved.");
+      loadOutfits();
+    },
+  });
 }
 
 function createOutfit() {
   if (!state.closets.length) { toast("Create a closet first.", "err"); return; }
   const { wrap, input } = field("Outfit name", "name");
   const closetSel = el("select", {});
-  for (const c of state.closets) closetSel.appendChild(el("option", { value: c.closet_id, text: c.name }));
+  for (const c of state.closets) closetSel.appendChild(el("option", { value: c.closet_id, text: closetName(c) }));
   const closetLabel = el("label", { text: "Closet" });
   closetLabel.appendChild(closetSel);
-  openModal("New outfit", [wrap, closetLabel, el("p", { class: "hint", text: "Up to 20 characters." })], {
+  openModal("New outfit", [wrap, closetLabel, el("p", { class: "hint", text: "Up to 20 characters. Pick which closet the outfit draws its items from." })], {
     confirmText: "Create",
     onConfirm: async () => {
       await api("outfits", { method: "POST", json: { name: input.value, closet_id: Number(closetSel.value) } });
@@ -479,55 +601,6 @@ function deleteOutfit(o) {
       loadOutfits();
     },
   });
-}
-
-async function outfitItems(o) {
-  // Items already in the outfit, plus items available from its closet to add.
-  const inOutfit = o.items;
-  const closetClothing = (await api(`closets/${o.closet_id}/clothing`)).clothing;
-  const inIds = new Set(inOutfit.map((i) => i.clothing_id));
-  const available = closetClothing.filter((i) => !inIds.has(i.clothing_id));
-
-  const body = [];
-  body.push(el("div", { class: "title", text: "Items in this outfit" }));
-  if (!inOutfit.length) body.push(el("p", { class: "hint", text: "None yet." }));
-  else {
-    const ul = el("ul", { class: "plain" });
-    for (const it of inOutfit) {
-      ul.appendChild(el("li", {}, [
-        el("span", { text: clothingLabel(it) }),
-        el("button", { class: "link", text: "Remove", onclick: () => guard(async () => {
-          await api(`outfits/${o.outfit_id}/items/${it.clothing_id}`, { method: "DELETE" });
-          toast("Removed from outfit.");
-          closeModal();
-          const fresh = (await api(`outfits?closet_id=${o.closet_id}`)).outfits.find((x) => x.outfit_id === o.outfit_id);
-          if (fresh) outfitItems(fresh);
-          loadOutfits();
-        }) }),
-      ]));
-    }
-    body.push(ul);
-  }
-
-  body.push(el("div", { class: "title", text: "Add from this closet" }));
-  body.push(el("p", { class: "hint", text: "Only items in the outfit's closet can be added." }));
-  if (!available.length) body.push(el("p", { class: "hint", text: "Nothing available to add." }));
-  else {
-    const addSel = el("select", {});
-    for (const it of available) addSel.appendChild(el("option", { value: it.clothing_id, text: clothingLabel(it) }));
-    body.push(el("div", { class: "row" }, [
-      addSel,
-      el("button", { type: "button", text: "Add", onclick: () => guard(async () => {
-        await api(`outfits/${o.outfit_id}/items`, { method: "POST", json: { clothing_id: Number(addSel.value) } });
-        toast("Added to outfit.");
-        closeModal();
-        const fresh = (await api(`outfits?closet_id=${o.closet_id}`)).outfits.find((x) => x.outfit_id === o.outfit_id);
-        if (fresh) outfitItems(fresh);
-        loadOutfits();
-      }) }),
-    ]));
-  }
-  openModal(`${o.name}: items`, body);
 }
 
 async function wearLog(o) {

@@ -25,6 +25,29 @@ def getClothing(user_id, clothing_id):
         finally:
             conn.close()
 
+def getClothingInCloset(user_id, closet_id):
+    # Return only the items stored in this one closet. closet_id is matched in the
+    # WHERE clause, and user_id makes sure the closet belongs to this user (so one
+    # user can't read another user's closet).
+    with get_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute('''
+                            SELECT "clothing_id", "type", "color", "material", "user_id"
+                            FROM "Clothing"
+                            JOIN "Storage" using("clothing_id")
+                            JOIN "Closet" using("closet_id")
+                            WHERE "user_id" = %s AND "closet_id" = %s
+                            ORDER BY "clothing_id"
+                            ''',
+                            (user_id, closet_id),)
+                return cur.fetchall()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
 def getAllClothing(user_id):
     # The default closet holds ALL of a user's clothing, so reading only that
     # closet lists every item exactly once (no duplicates from other closets).

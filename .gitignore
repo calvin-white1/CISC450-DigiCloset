@@ -152,6 +152,7 @@ activemq-data/
 # Environments
 .env
 .envrc
+.flask_secret
 .venv
 env/
 venv/
