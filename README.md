@@ -59,8 +59,8 @@ Every screen is a numbered menu: type the number and press Enter. `0` goes back.
 | Wear history | Log that you wore an outfit, view its history, change or delete a date, see your most worn outfits |
 | Account | View your account, change password, change email, delete your account |
 
-Most actions ask for an ID (like a closet ID or clothing ID). The IDs are shown when you view
-your closets, clothing or outfits.
+You never type an ID. Whenever you need to pick a closet, clothing item, outfit or wear date,
+the app shows a numbered list, and you type the number next to the one you want (`0` cancels).
 
 ### How closets work
 
@@ -76,7 +76,7 @@ your closets, clothing or outfits.
 
 ### Pictures
 
-In **Clothing > Pictures**, enter an item's ID, then:
+In **Clothing > Pictures**, pick an item from the list, then:
 - **Add or replace picture** opens a file window that only shows images
   (.jpg, .jpeg, .png, .gif, .webp, up to 10 MB). If the window can't open, you can type the
   file's path or drag the file onto the terminal.

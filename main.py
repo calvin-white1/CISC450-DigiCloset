@@ -1,6 +1,9 @@
 """main.py: Digi Closet command-line interface.
 
 Run:  python main.py
+
+The user never types an ID. Whenever they need to pick a closet, item, outfit
+or date, the app shows a numbered list and they type the number next to it.
 """
 from datetime import date
 from getpass import getpass
@@ -24,15 +27,6 @@ ERRORS = (ValueError, db.DatabaseError, images.StorageError)
 
 # ---------- Helpers ----------
 
-def ask_int(prompt):
-    """Ask for a whole number (like an ID). Returns None if the input isn't one."""
-    text = input(prompt).strip()
-    if text.isdigit():
-        return int(text)
-    print("Please type a number.")
-    return None
-
-
 def ask_date(prompt):
     """Ask for a date as YYYY-MM-DD. Blank means today. Returns None if it isn't a valid date."""
     text = input(prompt + " (YYYY-MM-DD, blank for today): ").strip()
@@ -50,12 +44,145 @@ def ask_yes(prompt):
     return input(prompt + " (y/n): ").strip().lower() == "y"
 
 
+def choose(labels, prompt):
+    """Show a numbered list and let the user pick one.
+
+    labels = the text for each choice, in order.
+    Returns the position of the choice (0 for the first one), or None if the
+    user cancels, types something that isn't on the list, or the list is empty.
+    """
+    if not labels:
+        print("There is nothing to choose from yet.")
+        return None
+    print(prompt)
+    number = 1
+    for label in labels:
+        print(f"  {number}. {label}")
+        number += 1
+    print("  0. Cancel")
+    text = input("Choose: ").strip()
+    if text.isdigit() and 1 <= int(text) <= len(labels):
+        return int(text) - 1
+    if text != "0":
+        print("Not an option.")
+    return None
+
+
+def clothing_label(row):
+    """How one clothing row is shown, e.g. 'black shirt (cotton)'.
+    row = (clothing_id, type, color, material, ...)"""
+    return f"{row[2]} {row[1]} ({row[3]})"
+
+
+def closet_label(closet):
+    """How one closet is shown, e.g. 'Gymbag - 3 items' or 'Default (all your clothing)'."""
+    label = closet.closetName
+    if hasattr(closet, "item_count"):  # item counts come from Calvin's update to closets.py
+        label += f" - {closet.item_count} items"
+    if closet.is_default:
+        label += " (all your clothing)"
+    return label
+
+
 def print_clothing(rows):
-    """Print clothing rows: (clothing_id, type, color, material, ...)."""
+    """Print clothing rows as a bulleted list."""
     if not rows:
         print("No clothing here yet.")
     for row in rows:
-        print(f"{row[0]}: {row[2]} {row[1]} ({row[3]})")
+        print("  - " + clothing_label(row))
+
+
+def get_closet_clothing(user_id, closet_id):
+    """The clothing in one closet. Until Calvin's getClothingInCloset is merged,
+    this falls back to all of the user's clothing."""
+    if hasattr(clothing, "getClothingInCloset"):
+        return clothing.getClothingInCloset(user_id, closet_id)
+    return clothing.getAllClothing(user_id)
+
+
+# ---------- Pick lists: show a list, return what the user picked (or None) ----------
+
+def pick_closet(user_id, prompt):
+    """Returns the picked closet's ID, or None."""
+    try:
+        found = closets.getClosets(user_id)
+    except ERRORS as e:
+        print("Error:", e)
+        return None
+    labels = []
+    for closet in found:
+        labels.append(closet_label(closet))
+    picked = choose(labels, prompt)
+    if picked is None:
+        return None
+    return found[picked].closet_id
+
+
+def pick_clothing(rows, prompt):
+    """rows = clothing rows to choose from. Returns the picked row, or None."""
+    labels = []
+    for row in rows:
+        labels.append(clothing_label(row))
+    picked = choose(labels, prompt)
+    if picked is None:
+        return None
+    return rows[picked]
+
+
+def pick_any_clothing(user_id, prompt):
+    """Pick from all of the user's clothing. Returns the picked row, or None."""
+    try:
+        rows = clothing.getAllClothing(user_id)
+    except ERRORS as e:
+        print("Error:", e)
+        return None
+    return pick_clothing(rows, prompt)
+
+
+def closet_names(user_id):
+    """A dictionary of closet ID -> closet name, used to show which closet an outfit is in."""
+    names = {}
+    for closet in closets.getClosets(user_id):
+        names[closet.closet_id] = closet.closetName
+    return names
+
+
+def outfit_label(outfit, names):
+    """How one outfit is shown, e.g. 'Gym day (in Gymbag) - 3 items'."""
+    return f"{outfit.name} (in {names.get(outfit.closet_id, 'a closet')}) - {outfit.item_count()} items"
+
+
+def pick_outfit(user_id, prompt):
+    """Returns the picked Outfit object (it includes its items), or None."""
+    try:
+        found = outfits.get_outfits(user_id)
+        names = closet_names(user_id)
+    except ERRORS as e:
+        print("Error:", e)
+        return None
+    labels = []
+    for outfit in found:
+        labels.append(outfit_label(outfit, names))
+    picked = choose(labels, prompt)
+    if picked is None:
+        return None
+    return found[picked]
+
+
+def pick_wear_date(user_id, outfit_id, prompt):
+    """Pick one of the dates an outfit was worn. Returns the date, or None."""
+    try:
+        dates = outfits.get_wear_history(user_id, outfit_id)
+    except ERRORS as e:
+        print("Error:", e)
+        return None
+    labels = []
+    for worn in dates:
+        labels.append(str(worn))
+    picked = choose(labels, prompt)
+    if picked is None:
+        return None
+    return dates[picked]
 
 
 # ---------- Signed-out screens ----------
@@ -108,7 +235,7 @@ def show_closets(user_id):
     if not found:
         print("You have no closets.")
     for closet in found:
-        print(closet)
+        print("  - " + closet_label(closet))
 
 
 def show_clothing_in_closet(user_id):
@@ -116,7 +243,7 @@ def show_clothing_in_closet(user_id):
     if not hasattr(clothing, "getClothingInCloset"):
         print("Coming soon: viewing one closet's clothing.")
         return
-    closet_id = ask_int("Closet ID: ")
+    closet_id = pick_closet(user_id, "Which closet?")
     if closet_id is None:
         return
     try:
@@ -129,13 +256,13 @@ def add_closet(user_id):
     name = input("New closet name: ")
     try:
         closet = closets.addCloset(name, user_id)  # closets.py takes user_id LAST
-        print(f"Created {closet}")
+        print(f"Created closet {closet.closetName}")
     except ERRORS as e:
         print("Error:", e)
 
 
 def rename_closet(user_id):
-    closet_id = ask_int("Closet ID to rename: ")
+    closet_id = pick_closet(user_id, "Which closet do you want to rename?")
     if closet_id is None:
         return
     name = input("New name: ")
@@ -146,10 +273,10 @@ def rename_closet(user_id):
 
 
 def delete_closet(user_id):
-    closet_id = ask_int("Closet ID to delete: ")
+    closet_id = pick_closet(user_id, "Which closet do you want to delete?")
     if closet_id is None:
         return
-    print("Its clothing moves to your Default closet. Its outfits and their wear history are deleted.")
+    print("Its clothing stays in your Default closet. Its outfits and their wear history are deleted.")
     if not ask_yes("Are you sure?"):
         return
     try:
@@ -194,8 +321,7 @@ def show_all_clothing(user_id):
 
 
 def add_clothing(user_id):
-    show_closets(user_id)
-    closet_id = ask_int("Closet ID to add it to: ")
+    closet_id = pick_closet(user_id, "Which closet should it go in?")
     if closet_id is None:
         return
     kind = input("Type (shirt, pants...): ")
@@ -206,43 +332,49 @@ def add_clothing(user_id):
     except ERRORS as e:
         print("Error:", e)
         return
-    print(f"Added item {new_id}. It is also in your Default closet.")
+    print(f"Added {color} {kind}. It is also in your Default closet.")
     if ask_yes("Add a picture now?"):
         add_picture(user_id, new_id)
 
 
 def edit_clothing(user_id):
-    clothing_id = ask_int("Clothing ID to edit: ")
-    if clothing_id is None:
+    row = pick_any_clothing(user_id, "Which item do you want to edit?")
+    if row is None:
         return
-    kind = input("New type: ")
-    color = input("New color: ")
-    material = input("New material: ")
+    print("Press Enter to keep the current value.")
+    kind = input(f"Type [{row[1]}]: ").strip() or row[1]
+    color = input(f"Color [{row[2]}]: ").strip() or row[2]
+    material = input(f"Material [{row[3]}]: ").strip() or row[3]
     try:
-        print(clothing.updateClothing(user_id, clothing_id, kind, color, material))
+        print(clothing.updateClothing(user_id, row[0], kind, color, material))
     except ERRORS as e:
         print("Error:", e)
 
 
 def copy_to_closet(user_id):
-    clothing_id = ask_int("Clothing ID: ")
-    if clothing_id is None:
+    row = pick_any_clothing(user_id, "Which item?")
+    if row is None:
         return
-    closet_id = ask_int("Closet ID to also put it in: ")
+    closet_id = pick_closet(user_id, "Which closet should it also go in?")
     if closet_id is None:
         return
     try:
-        print(clothing.addToCloset(user_id, clothing_id, closet_id))
+        print(clothing.addToCloset(user_id, row[0], closet_id))
     except ERRORS as e:
         print("Error:", e)
 
 
 def remove_from_closet(user_id):
-    clothing_id = ask_int("Clothing ID: ")
-    if clothing_id is None:
-        return
-    closet_id = ask_int("Closet ID to remove it from: ")
+    closet_id = pick_closet(user_id, "Remove an item from which closet?")
     if closet_id is None:
+        return
+    try:
+        rows = get_closet_clothing(user_id, closet_id)
+    except ERRORS as e:
+        print("Error:", e)
+        return
+    row = pick_clothing(rows, "Which item?")
+    if row is None:
         return
     try:
         if closet_id == closets.getClosetID(user_id):
@@ -250,8 +382,8 @@ def remove_from_closet(user_id):
             print("This is your Default closet: the item will be deleted from ALL closets and outfits.")
             if not ask_yes("Are you sure?"):
                 return
-            delete_picture_if_any(user_id, clothing_id)  # must happen first, while the item still exists
-        print(clothing.deleteClothing(user_id, clothing_id, closet_id))
+            delete_picture_if_any(user_id, row[0])  # must happen first, while the item still exists
+        print(clothing.deleteClothing(user_id, row[0], closet_id))
     except ERRORS as e:
         print("Error:", e)
 
@@ -328,11 +460,12 @@ def delete_picture_if_any(user_id, clothing_id):
 
 
 def picture_menu(user_id):
-    clothing_id = ask_int("Clothing ID: ")
-    if clothing_id is None:
+    row = pick_any_clothing(user_id, "Pictures for which item?")
+    if row is None:
         return
+    clothing_id = row[0]
     while True:
-        print(f"\n--- Pictures for item {clothing_id} ---")
+        print(f"\n--- Pictures for {clothing_label(row)} ---")
         print("1. Add or replace picture")
         print("2. View picture")
         print("3. Delete picture")
@@ -355,89 +488,98 @@ def picture_menu(user_id):
 def show_outfits(user_id):
     try:
         found = outfits.get_outfits(user_id)
+        names = closet_names(user_id)
     except ERRORS as e:
         print("Error:", e)
         return
     if not found:
         print("You have no outfits yet.")
     for outfit in found:
-        print(f"{outfit} (closet {outfit.closet_id})")
+        print("  - " + outfit_label(outfit, names))
 
 
 def show_one_outfit(user_id):
-    outfit_id = ask_int("Outfit ID: ")
-    if outfit_id is None:
+    outfit = pick_outfit(user_id, "Which outfit?")
+    if outfit is None:
         return
-    try:
-        outfit = outfits.get_outfit(user_id, outfit_id)
-    except ERRORS as e:
-        print("Error:", e)
-        return
-    if outfit is None:  # get_outfit returns None if the outfit isn't the user's
-        print("Error: Outfit does not exist")
-        return
-    print(outfit.describe())
+    print(f"{outfit.name}:")
+    if outfit.is_empty():
+        print("  No items in this outfit yet.")
+    for item in outfit.items:
+        print(f"  - {item}")
 
 
 def create_outfit(user_id):
-    show_closets(user_id)
-    closet_id = ask_int("Closet ID for the outfit: ")
+    closet_id = pick_closet(user_id, "Which closet is the outfit for?")
     if closet_id is None:
         return
     name = input("Outfit name: ")
     try:
         outfit = outfits.create_outfit(user_id, closet_id, name)
-        print(f"Created {outfit}")
+        print(f"Created outfit {outfit.name}")
     except ERRORS as e:
         print("Error:", e)
 
 
 def rename_outfit(user_id):
-    outfit_id = ask_int("Outfit ID to rename: ")
-    if outfit_id is None:
+    outfit = pick_outfit(user_id, "Which outfit do you want to rename?")
+    if outfit is None:
         return
     name = input("New name: ")
     try:
-        print(outfits.rename_outfit(user_id, outfit_id, name))
+        print(outfits.rename_outfit(user_id, outfit.outfit_id, name))
     except ERRORS as e:
         print("Error:", e)
 
 
 def delete_outfit(user_id):
-    outfit_id = ask_int("Outfit ID to delete: ")
-    if outfit_id is None:
+    outfit = pick_outfit(user_id, "Which outfit do you want to delete?")
+    if outfit is None:
         return
     if not ask_yes("This also deletes its wear history. Are you sure?"):
         return
     try:
-        print(outfits.delete_outfit(user_id, outfit_id))
+        print(outfits.delete_outfit(user_id, outfit.outfit_id))
     except ERRORS as e:
         print("Error:", e)
 
 
 def add_to_outfit(user_id):
-    outfit_id = ask_int("Outfit ID: ")
-    if outfit_id is None:
-        return
-    print("The item must be in the same closet as the outfit.")
-    clothing_id = ask_int("Clothing ID to add: ")
-    if clothing_id is None:
+    outfit = pick_outfit(user_id, "Add an item to which outfit?")
+    if outfit is None:
         return
     try:
-        print(outfits.add_item(user_id, outfit_id, clothing_id))
+        rows = get_closet_clothing(user_id, outfit.closet_id)
+    except ERRORS as e:
+        print("Error:", e)
+        return
+    # Only offer items that aren't in the outfit yet
+    not_in_outfit = []
+    for row in rows:
+        if not outfit.has_item(row[0]):
+            not_in_outfit.append(row)
+    print("The item must be in the same closet as the outfit.")
+    row = pick_clothing(not_in_outfit, "Which item?")
+    if row is None:
+        return
+    try:
+        print(outfits.add_item(user_id, outfit.outfit_id, row[0]))
     except ERRORS as e:
         print("Error:", e)
 
 
 def remove_from_outfit(user_id):
-    outfit_id = ask_int("Outfit ID: ")
-    if outfit_id is None:
+    outfit = pick_outfit(user_id, "Remove an item from which outfit?")
+    if outfit is None:
         return
-    clothing_id = ask_int("Clothing ID to remove: ")
-    if clothing_id is None:
+    labels = []
+    for item in outfit.items:
+        labels.append(str(item))
+    picked = choose(labels, "Which item?")
+    if picked is None:
         return
     try:
-        print(outfits.remove_item(user_id, outfit_id, clothing_id))
+        print(outfits.remove_item(user_id, outfit.outfit_id, outfit.items[picked].clothing_id))
     except ERRORS as e:
         print("Error:", e)
 
@@ -477,25 +619,25 @@ def outfit_menu(user_id):
 # ---------- Wear history ----------
 
 def log_wear(user_id):
-    outfit_id = ask_int("Outfit ID: ")
-    if outfit_id is None:
+    outfit = pick_outfit(user_id, "Which outfit did you wear?")
+    if outfit is None:
         return
     worn = ask_date("Date worn")
     if worn is None:
         return
     try:
-        usage_id = outfits.log_wear(user_id, outfit_id, worn)
-        print(f"Logged (entry {usage_id})")
+        outfits.log_wear(user_id, outfit.outfit_id, worn)
+        print(f"Logged {outfit.name} on {worn}")
     except ERRORS as e:
         print("Error:", e)
 
 
 def show_wear_history(user_id):
-    outfit_id = ask_int("Outfit ID: ")
-    if outfit_id is None:
+    outfit = pick_outfit(user_id, "Which outfit?")
+    if outfit is None:
         return
     try:
-        dates = outfits.get_wear_history(user_id, outfit_id)
+        dates = outfits.get_wear_history(user_id, outfit.outfit_id)
     except ERRORS as e:
         print("Error:", e)
         return
@@ -508,17 +650,17 @@ def show_wear_history(user_id):
 
 
 def change_wear_date(user_id):
-    outfit_id = ask_int("Outfit ID: ")
-    if outfit_id is None:
+    outfit = pick_outfit(user_id, "Which outfit?")
+    if outfit is None:
         return
-    old = ask_date("Date to change")
+    old = pick_wear_date(user_id, outfit.outfit_id, "Which date do you want to change?")
     if old is None:
         return
     new = ask_date("New date")
     if new is None:
         return
     try:
-        print(usage.update_wear(user_id, outfit_id, old, new))
+        print(usage.update_wear(user_id, outfit.outfit_id, old, new))
     except ERRORS as e:
         print("Error:", e)
 
@@ -528,14 +670,14 @@ def delete_wear_date(user_id):
     if not hasattr(usage, "delete_wear"):
         print("Coming soon: deleting a logged date.")
         return
-    outfit_id = ask_int("Outfit ID: ")
-    if outfit_id is None:
+    outfit = pick_outfit(user_id, "Which outfit?")
+    if outfit is None:
         return
-    worn = ask_date("Date to delete")
+    worn = pick_wear_date(user_id, outfit.outfit_id, "Which date do you want to delete?")
     if worn is None:
         return
     try:
-        print(usage.delete_wear(user_id, outfit_id, worn))
+        print(usage.delete_wear(user_id, outfit.outfit_id, worn))
     except ERRORS as e:
         print("Error:", e)
 
