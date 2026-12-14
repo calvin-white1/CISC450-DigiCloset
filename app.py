@@ -60,6 +60,9 @@ app.secret_key = _load_secret_key()
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
+    # Render serves the site over HTTPS and sets RENDER=true, so there the login cookie is
+    # only ever sent over HTTPS. Locally (plain http://localhost) it can't be.
+    SESSION_COOKIE_SECURE=os.getenv("RENDER") == "true",
     MAX_CONTENT_LENGTH=11 * 1024 * 1024,  # 11 MB: a little over the 10 MB image limit
 )
 
@@ -85,8 +88,30 @@ def login_required(view):
 
 
 def body():
-    """The request's JSON body as a dict (empty dict if there is none)."""
-    return request.get_json(silent=True) or {}
+    """The request's JSON body as a dict (empty dict if there is none or it isn't an object)."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return {}
+    return data
+
+
+def text(data, key):
+    """A text value from the JSON body. Missing or null counts as "" (the backend then says
+    it can't be empty). Anything that isn't text, like a number, is refused with a message."""
+    value = data.get(key)
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError(f"{key.replace('_', ' ').capitalize()} must be text")
+    return value
+
+
+def number(data, key):
+    """An ID from the JSON body (a whole number). Anything else is refused with a message."""
+    value = data.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{key.replace('_', ' ').capitalize()} must be a number")
+    return value
 
 
 def error_status(exc):
@@ -110,6 +135,7 @@ def closet_dict(closet):
         "closet_id": closet.closet_id,
         "name": closet.closetName,
         "is_default": closet.is_default,
+        "item_count": closet.item_count,
     }
 
 
@@ -126,13 +152,17 @@ def outfit_dict(outfit):
     }
 
 
-def parse_date(text):
+def parse_date(value):
     """Parse YYYY-MM-DD, or today's date if blank. Raises ValueError if invalid."""
-    text = (text or "").strip()
-    if text == "":
+    if value is None:
+        value = ""
+    if not isinstance(value, str):
+        raise ValueError("Date must be YYYY-MM-DD, for example 2026-12-14.")
+    value = value.strip()
+    if value == "":
         return date.today()
     try:
-        return date.fromisoformat(text)
+        return date.fromisoformat(value)
     except ValueError:
         raise ValueError("Date must be YYYY-MM-DD, for example 2026-12-14.") from None
 
@@ -191,7 +221,7 @@ def _no_cache_js_css(resp):
 def signup():
     data = body()
     user = users.create_user(
-        data.get("username", ""), data.get("password", ""), data.get("email", ""))
+        text(data, "username"), text(data, "password"), text(data, "email"))
     session["user_id"] = user.user_id
     return jsonify(user_id=user.user_id, username=user.username, email=user.email), 201
 
@@ -199,7 +229,7 @@ def signup():
 @app.post("/api/login")
 def login():
     data = body()
-    user = users.verify_login(data.get("username", ""), data.get("password", ""))
+    user = users.verify_login(text(data, "username"), text(data, "password"))
     if user is None:
         return jsonify(error="Invalid username or password."), 401
     session["user_id"] = user.user_id
@@ -232,14 +262,14 @@ def me():
 def change_password():
     data = body()
     msg = users.update_password(
-        current_user_id(), data.get("old_password", ""), data.get("new_password", ""))
+        current_user_id(), text(data, "old_password"), text(data, "new_password"))
     return jsonify(message=msg)
 
 
 @app.post("/api/account/email")
 @login_required
 def change_email():
-    msg = users.update_email(current_user_id(), body().get("email", ""))
+    msg = users.update_email(current_user_id(), text(body(), "email"))
     return jsonify(message=msg)
 
 
@@ -247,7 +277,7 @@ def change_email():
 @login_required
 def delete_account():
     uid = current_user_id()
-    password = body().get("password", "")
+    password = text(body(), "password")
     user = users.get_user(uid)
     # Verify the password ourselves so a wrong one is a clean 400, then delete the
     # pictures before the account's clothing rows disappear (same order as the CLI).
@@ -271,14 +301,14 @@ def list_closets():
 @app.post("/api/closets")
 @login_required
 def add_closet():
-    closet = closets.addCloset(body().get("name", ""), current_user_id())
+    closet = closets.addCloset(text(body(), "name"), current_user_id())
     return jsonify(closet=closet_dict(closet)), 201
 
 
 @app.put("/api/closets/<int:closet_id>")
 @login_required
 def rename_closet(closet_id):
-    msg = closets.updateCloset(body().get("name", ""), closet_id, current_user_id())
+    msg = closets.updateCloset(text(body(), "name"), closet_id, current_user_id())
     return jsonify(message=msg)
 
 
@@ -324,8 +354,8 @@ def list_clothing():
 def add_clothing():
     data = body()
     new_id = clothing.addClothing(
-        current_user_id(), data.get("type", ""), data.get("color", ""),
-        data.get("material", ""), data.get("closet_id"))
+        current_user_id(), text(data, "type"), text(data, "color"),
+        text(data, "material"), number(data, "closet_id"))
     return jsonify(clothing_id=new_id), 201
 
 
@@ -334,8 +364,8 @@ def add_clothing():
 def edit_clothing(clothing_id):
     data = body()
     msg = clothing.updateClothing(
-        current_user_id(), clothing_id, data.get("type", ""),
-        data.get("color", ""), data.get("material", ""))
+        current_user_id(), clothing_id, text(data, "type"),
+        text(data, "color"), text(data, "material"))
     return jsonify(message=msg)
 
 
@@ -343,7 +373,7 @@ def edit_clothing(clothing_id):
 @login_required
 def put_in_closet(clothing_id):
     """Also put an existing item into another closet."""
-    msg = clothing.addToCloset(current_user_id(), clothing_id, body().get("closet_id"))
+    msg = clothing.addToCloset(current_user_id(), clothing_id, number(body(), "closet_id"))
     return jsonify(message=msg)
 
 
@@ -397,12 +427,24 @@ def list_outfits():
     return jsonify(outfits=[outfit_dict(o) for o in found])
 
 
+@app.get("/api/outfits/stats")
+@login_required
+def outfit_stats():
+    """Every outfit with how many times it was worn and the last date, most worn first."""
+    rows = usage.get_usage_stats(current_user_id())
+    return jsonify(stats=[
+        {"name": name, "times_worn": times,
+         "last_worn": last.isoformat() if last else None}
+        for name, times, last in rows
+    ])
+
+
 @app.post("/api/outfits")
 @login_required
 def create_outfit():
     data = body()
     outfit = outfits.create_outfit(
-        current_user_id(), data.get("closet_id"), data.get("name", ""))
+        current_user_id(), number(data, "closet_id"), text(data, "name"))
     return jsonify(outfit=outfit_dict(outfit)), 201
 
 
@@ -432,7 +474,7 @@ def delete_outfit(outfit_id):
 @app.post("/api/outfits/<int:outfit_id>/items")
 @login_required
 def add_outfit_item(outfit_id):
-    msg = outfits.add_item(current_user_id(), outfit_id, body().get("clothing_id"))
+    msg = outfits.add_item(current_user_id(), outfit_id, number(body(), "clothing_id"))
     return jsonify(message=msg)
 
 
@@ -473,22 +515,11 @@ def change_wear(outfit_id):
 @app.delete("/api/outfits/<int:outfit_id>/wears/<worn>")
 @login_required
 def delete_wear(outfit_id, worn):
-    # delete_wear is planned in usage.py but not written yet (same as the CLI).
-    if not hasattr(usage, "delete_wear"):
-        return jsonify(error="Deleting a logged date isn't available yet."), 501
     msg = usage.delete_wear(current_user_id(), outfit_id, parse_date(worn))
     return jsonify(message=msg)
 
 
-# ---------- Internal helpers that touch optional backend features ----------
-
-def _clothing_in_closet(user_id, closet_id):
-    """Clothing in one closet. Falls back to all clothing until clothing.getClothingInCloset
-    exists (same fallback the CLI uses)."""
-    if hasattr(clothing, "getClothingInCloset"):
-        return clothing.getClothingInCloset(user_id, closet_id)
-    return clothing.getAllClothing(user_id)
-
+# ---------- Internal helpers ----------
 
 def _safe_has_image(user_id, clothing_id):
     """True if the item has a picture; False if storage isn't set up or is unreachable,
@@ -509,5 +540,8 @@ def _delete_picture_if_any(user_id, clothing_id):
 
 
 if __name__ == "__main__":
+    # Local testing only: python app.py, then open http://localhost:5000.
+    # host 127.0.0.1 = only this computer can open it; debug=False = no debug page that
+    # would let someone run code. On Render, gunicorn starts the app instead (render.yaml).
     port = int(os.getenv("PORT", "5000"))
-    app.run(host="0.0.0.0", port=port, debug=True)
+    app.run(host="127.0.0.1", port=port, debug=False)

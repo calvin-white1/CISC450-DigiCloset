@@ -7,6 +7,7 @@ services:
     name: digicloset
     runtime: python
     plan: free
+    region: ohio               # same area as the Neon database (us-east-2), so pages load faster
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn app:app
     envVars:

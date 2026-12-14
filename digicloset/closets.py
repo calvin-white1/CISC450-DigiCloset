@@ -1,24 +1,17 @@
 from digicloset.db import get_connection
 
-from digicloset import users
-
-
 
 class Closet:
-    def __init__(self, closet_id, closetName, is_default = False):
-        self.closet_id = closet_id
-        self.closetName = closetName
-        self.is_default = is_default
-
-class Closet:
-    def __init__(self, closet_id, closetName, user_id=None, is_default=False):
+    def __init__(self, closet_id, closetName, user_id=None, is_default=False, item_count=0):
         self.closet_id = closet_id
         self.closetName = closetName
         self.user_id = user_id
         self.is_default = is_default
+        self.item_count = item_count  # how many clothing items are in this closet
 
     def __str__(self):
-        return f"Closet: {self.closetName} (ID {self.closet_id})" + (" [default]" if self.is_default else "")
+        return (f"Closet: {self.closetName} (ID {self.closet_id}) - {self.item_count} items"
+                + (" [default]" if self.is_default else ""))
 
     def __repr__(self):
         return (f"Closet(closet_id={self.closet_id}, closetName={self.closetName!r}, "
@@ -28,9 +21,13 @@ class Closet:
 def getClosets(user_id):
     """Return a list of the user's Closet objects, default closet first."""
     with get_connection() as conn, conn.cursor() as cur:
+        # LEFT JOIN + COUNT counts each closet's clothing (0 for an empty closet)
         cur.execute(
-            'SELECT closet_id, closet_name, user_id, is_default FROM "Closet" '
-            'WHERE user_id = %s ORDER BY is_default DESC, closet_name',
+            'SELECT c.closet_id, c.closet_name, c.user_id, c.is_default, COUNT(s.clothing_id) '
+            'FROM "Closet" c LEFT JOIN "Storage" s ON s.closet_id = c.closet_id '
+            'WHERE c.user_id = %s '
+            'GROUP BY c.closet_id, c.closet_name, c.user_id, c.is_default '
+            'ORDER BY c.is_default DESC, c.closet_name',
             (user_id,),
         )
         return [Closet(*row) for row in cur.fetchall()]
@@ -47,10 +44,24 @@ def getClosetID(user_id):
     return row[0] if row else None
 
 
+def getClosetName(closet_id, user_id):
+    """Return the name of one of the user's closets, or None if it isn't theirs."""
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            'SELECT closet_name FROM "Closet" WHERE closet_id = %s AND user_id = %s',
+            (closet_id, user_id),
+        )
+        row = cur.fetchone()
+    return row[0] if row else None
+
+
 def updateCloset(newClosetName, closet_id, user_id):
     """Rename one of the user's closets. Raises ValueError on bad input."""
     validateName(newClosetName)
     if NameExists(newClosetName, user_id):
+        # Renaming a closet to the name it already has: nothing to change, so not an error
+        if getClosetName(closet_id, user_id) == newClosetName:
+            return "That is already the closet's name"
         raise ValueError("Closet Name already exists")
 
     conn = get_connection()

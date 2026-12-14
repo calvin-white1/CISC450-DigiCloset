@@ -124,8 +124,7 @@ def clothing_label(row):
 def closet_label(closet):
     """How one closet is shown, e.g. 'Gymbag - 3 items' or 'Default (all your clothing)'."""
     label = closet.closetName
-    if hasattr(closet, "item_count"):  # item counts come from Calvin's update to closets.py
-        label += f" - {closet.item_count} items"
+    label += " - 1 item" if closet.item_count == 1 else f" - {closet.item_count} items"
     if closet.is_default:
         label += " (all your clothing)"
     return label
@@ -140,11 +139,8 @@ def print_clothing(rows):
 
 
 def get_closet_clothing(user_id, closet_id):
-    """The clothing in one closet. Until Calvin's getClothingInCloset is merged,
-    this falls back to all of the user's clothing."""
-    if hasattr(clothing, "getClothingInCloset"):
-        return clothing.getClothingInCloset(user_id, closet_id)
-    return clothing.getAllClothing(user_id)
+    """The clothing in one closet."""
+    return clothing.getClothingInCloset(user_id, closet_id)
 
 
 # ---------- Pick lists: show a list, return what the user picked (or None) ----------
@@ -289,10 +285,6 @@ def show_closets(user_id):
 
 
 def show_clothing_in_closet(user_id):
-    # getClothingInCloset is being written by Calvin. This works as soon as it exists.
-    if not hasattr(clothing, "getClothingInCloset"):
-        print("Coming soon: viewing one closet's clothing.")
-        return
     closet_id = pick_closet(user_id, "Which closet?")
     if closet_id is None:
         return
@@ -760,10 +752,6 @@ def change_wear_date(user_id):
 
 
 def delete_wear_date(user_id):
-    # delete_wear is being written by Dean. This works as soon as it exists.
-    if not hasattr(usage, "delete_wear"):
-        print("Coming soon: deleting a logged date.")
-        return
     outfit = pick_outfit(user_id, "Which outfit?")
     if outfit is None:
         return
@@ -776,6 +764,21 @@ def delete_wear_date(user_id):
         print("Error:", e)
 
 
+def show_usage_stats(user_id):
+    try:
+        rows = usage.get_usage_stats(user_id)
+    except ERRORS as e:
+        print("Error:", e)
+        return
+    if not rows:
+        print("You have no outfits yet.")
+    for name, times, last in rows:
+        if times == 0:
+            print(f"{name}: never worn")
+        else:
+            print(f"{name}: worn {times} time(s), last on {last}")
+
+
 def wear_menu(user_id):
     while True:
         print("\n--- Wear history ---")
@@ -783,6 +786,7 @@ def wear_menu(user_id):
         print("2. View an outfit's wear history")
         print("3. Change a logged date")
         print("4. Delete a logged date")
+        print("5. Most worn outfits")
         print("0. Back")
         choice = input("Choose: ").strip()
         if choice == "1":
@@ -793,6 +797,8 @@ def wear_menu(user_id):
             change_wear_date(user_id)
         elif choice == "4":
             delete_wear_date(user_id)
+        elif choice == "5":
+            show_usage_stats(user_id)
         elif choice == "0":
             return
         else:

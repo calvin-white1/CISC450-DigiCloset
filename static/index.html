@@ -43,7 +43,7 @@
           <label>Username <input name="username" autocomplete="username" required></label>
           <label>Email <input name="email" type="email" autocomplete="email" required></label>
           <label>Password <input name="password" type="password" autocomplete="new-password" required></label>
-          <p class="hint">5-20 letters/numbers for the username. Password: 8-64 chars with an
+          <p class="hint">5-20 letters/numbers for the username. Password: 8-12 chars with an
             uppercase, a lowercase, a number and a special character.</p>
           <button type="submit">Create account</button>
         </form>
@@ -79,7 +79,10 @@
     <section id="outfits-view" class="view hidden">
       <div class="view-head">
         <h2>Outfits</h2>
-        <button id="add-outfit-btn">+ New outfit</button>
+        <div>
+          <button id="most-worn-btn" class="secondary">Most worn</button>
+          <button id="add-outfit-btn">+ New outfit</button>
+        </div>
       </div>
       <p class="hint">An outfit belongs to one closet. Only items in that closet can be added to it.</p>
       <ul id="outfit-list" class="card-list"></ul>
