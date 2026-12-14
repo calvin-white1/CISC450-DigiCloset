@@ -1,5 +1,111 @@
-# CISC450-DigiCloset
-Digital closet project for CISC 450 Database design 
+# Digi Closet
 
+Digital closet project for CISC 450 Database Design.
 
+Digi Closet is a command-line app for keeping track of your clothes. You can sort clothing
+into closets, attach a picture to each item, put items together into outfits, and log the
+days you wore each outfit. Data is stored in a PostgreSQL database on Neon, and pictures are
+stored in Neon Object Storage.
 
+## What you need
+
+- **Python 3.10 or newer**. Check with `python --version`.
+- **The `.env` file** with the database and image-storage credentials. This file is secret,
+  so it is not in GitHub. The instructor receives it from the group directly.
+- Internet access (the database and pictures are online).
+
+## Setup
+
+1. Download or clone this repository and open a terminal in the `CISC450-DigiCloset` folder.
+2. Put the `.env` file in that same folder (next to `main.py`). It contains these values:
+   ```
+   DATABASE_URL=...
+   AWS_ACCESS_KEY_ID=...
+   AWS_SECRET_ACCESS_KEY=...
+   AWS_ENDPOINT_URL_S3=...
+   AWS_REGION=...
+   ```
+3. Install the Python packages:
+   ```
+   pip install -r requirements.txt
+   ```
+   (If `pip` isn't found, try `python -m pip install -r requirements.txt`.)
+
+## Run
+
+```
+python main.py
+```
+
+The app first checks that it can reach the database. If it can't, it says why (for example,
+a missing `.env` file or a wrong password) and stops.
+
+## Using the app
+
+Every screen is a numbered menu: type the number and press Enter. `0` goes back.
+
+1. **Sign up** with a username, email and password. Rules:
+   - Username: 5 to 20 letters and numbers, no spaces
+   - Password: 8 to 64 characters with an uppercase letter, a lowercase letter, a number and a
+     special character (like `!`)
+2. **Log in.** Every new account gets a closet called **Default**.
+3. From the main menu:
+
+| Menu | What you can do |
+|---|---|
+| Closets | View your closets (with item counts), view the clothing in one closet, add, rename, delete |
+| Clothing | View all clothing, add, edit, put an item in another closet, remove an item from a closet, pictures |
+| Outfits | View outfits, view one outfit's items, create, rename, delete, add or remove items |
+| Wear history | Log that you wore an outfit, view its history, change or delete a date, see your most worn outfits |
+| Account | View your account, change password, change email, delete your account |
+
+Most actions ask for an ID (like a closet ID or clothing ID). The IDs are shown when you view
+your closets, clothing or outfits.
+
+### How closets work
+
+- The **Default** closet holds **all** of your clothing. When you add an item to any closet,
+  it is also put in Default.
+- An item can be in several closets at once (for example Default, Winter and Office).
+- Removing an item from a regular closet only takes it out of that closet.
+  **Removing an item from Default deletes it everywhere**, including from outfits, and deletes
+  its picture. The app asks you to confirm first.
+- Deleting a closet moves its clothing to Default and deletes the closet's outfits.
+  The Default closet can't be deleted.
+- An outfit belongs to one closet, and only items in that closet can be added to it.
+
+### Pictures
+
+In **Clothing > Pictures**, enter an item's ID, then:
+- **Add or replace picture** opens a file window that only shows images
+  (.jpg, .jpeg, .png, .gif, .webp, up to 10 MB). If the window can't open, you can type the
+  file's path or drag the file onto the terminal.
+- **View picture** downloads it and opens it in your computer's image viewer (Windows).
+- **Delete picture** removes it.
+
+### Dates
+
+Dates are typed as `YYYY-MM-DD` (for example `2026-12-14`). Leave it blank to use today.
+Dates in the future can't be logged, and an outfit can be logged only once per day.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `main.py` | The menus (start the app here) |
+| `db.py` | Connects to the database and shows the startup check |
+| `users.py` | Sign up, log in, change password or email, delete account |
+| `closets.py` | Closets |
+| `clothing.py` | Clothing items and which closets they are in |
+| `images.py` | Clothing pictures (upload, view, delete) |
+| `outfits.py` | Outfits, their items, and logging wears |
+| `usage.py` | Changing or deleting logged wears, most worn outfits |
+| `digicloset_schema.sql` | The database tables (matches the live database) |
+| `migrations/` | SQL changes that were applied to the database |
+| `requirements.txt` | Python packages to install |
+
+## Database tables
+
+`Users`, `Closet`, `Clothing`, `Storage` (which closets each item is in), `Outfits`,
+`Wearing` (which items are in each outfit) and `Usage` (the days each outfit was worn).
+See `digicloset_schema.sql` for the full definitions.
