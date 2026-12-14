@@ -5,6 +5,7 @@ Run:  python main.py
 The user never types an ID. Whenever they need to pick a closet, item, outfit
 or date, the app shows a numbered list and they type the number next to it.
 """
+import os
 from datetime import date
 from getpass import getpass
 
@@ -74,7 +75,7 @@ def ask_new_password(prompt):
     getpass hides the password while typing. Returns the password, or None if the
     user leaves it blank to cancel.
     """
-    print("Passwords need 8 to 64 characters with an uppercase letter, a lowercase letter,")
+    print("Passwords need 8 to 12 characters with an uppercase letter, a lowercase letter,")
     print("a number and a special character (like !).")
     while True:
         pw = getpass(prompt + " (blank to cancel): ")
@@ -91,6 +92,26 @@ def ask_new_password(prompt):
             print("Passwords don't match. Please try again.")
             continue
         return pw
+
+
+def ask_current_password(prompt):
+    """Ask for the logged-in user's password until it's right.
+
+    Used before changing the password or deleting the account.
+    Returns the password, or None if the user leaves it blank to cancel.
+    """
+    while True:
+        pw = getpass(prompt + " (blank to cancel): ")
+        if pw == "":
+            print("Cancelled.")
+            return None
+        try:
+            if users.verify_login(current_user.username, pw):
+                return pw
+        except ERRORS as e:
+            print("Error:", e)
+            return None
+        print("Incorrect password. Please try again.")
 
 
 def clothing_label(row):
@@ -228,17 +249,21 @@ def sign_up():
 def log_in():
     global current_user
     name = input("Username: ")
-    pw = getpass("Password: ")
-    try:
-        user = users.verify_login(name, pw)
-    except ERRORS as e:
-        print("Error:", e)
-        return
-    if user:
-        current_user = user
-        print(f"Welcome, {user.username}!")
-    else:
-        print("Invalid username or password.")
+    while True:  # keep asking until the password is right, or the user leaves it blank
+        pw = getpass("Password (blank to go back): ")
+        if pw == "":
+            return
+        try:
+            user = users.verify_login(name, pw)
+        except ERRORS as e:
+            print("Error:", e)
+            return
+        if user:
+            current_user = user
+            print(f"Welcome, {user.username}!")
+            return
+        # Don't say which one was wrong, so no one can find out which usernames exist
+        print("Invalid username or password. Please try again.")
 
 
 def log_out():
@@ -443,20 +468,38 @@ def clothing_menu(user_id):
 
 # ---------- Pictures ----------
 
+def open_file_explorer():
+    """Open File Explorer at the user's Pictures folder (or their home folder)."""
+    folder = os.path.join(os.path.expanduser("~"), "Pictures")
+    if not os.path.isdir(folder):
+        folder = os.path.expanduser("~")
+    try:
+        os.startfile(folder)  # Windows: opens the folder in File Explorer
+    except (AttributeError, OSError):
+        print("Couldn't open File Explorer. Open it yourself and find the picture.")
+
+
 def add_picture(user_id, clothing_id):
-    print("Pick a picture in the window that opens.")
-    try:
-        path = images.choose_image_file()
-    except ValueError:
-        # The file window can't open on this computer, so ask for the path instead
-        path = input("Image file path (you can drag the file here): ")
-    if not path:
-        print("No picture chosen.")
-        return
-    try:
-        print(images.add_image(user_id, clothing_id, path))
-    except ERRORS as e:
-        print("Error:", e)
+    print("Find the picture in File Explorer, then drag it into this window,")
+    print("or right-click it, choose \"Copy as path\" and paste it here. Then press Enter.")
+    if ask_yes("Open File Explorer now?"):
+        open_file_explorer()
+    while True:  # keep asking until the picture is saved, or the user leaves it blank
+        path = input("Picture file (blank to cancel): ").strip()
+        if path == "":
+            print("No picture added.")
+            return
+        try:
+            print(images.add_image(user_id, clothing_id, path))
+            return
+        except ValueError as e:
+            # Wrong file, wrong type or too big: let them pick another one
+            print("Error:", e)
+            print("Please try again.")
+        except ERRORS as e:
+            # The database or picture storage can't be reached: trying again won't help
+            print("Error:", e)
+            return
 
 
 def view_picture(user_id, clothing_id):
@@ -732,7 +775,9 @@ def wear_menu(user_id):
 # ---------- Account ----------
 
 def change_password(user_id):
-    old = getpass("Current password: ")
+    old = ask_current_password("Current password")
+    if old is None:
+        return
     new = ask_new_password("New password")
     if new is None:
         return
@@ -755,11 +800,10 @@ def change_email(user_id):
 def delete_account(user_id):
     """Returns True if the account was deleted."""
     print("This deletes your account, closets, clothing, outfits and wear history. It cannot be undone.")
-    pw = getpass("Type your password to confirm: ")
+    pw = ask_current_password("Type your password to confirm")
+    if pw is None:
+        return False
     try:
-        if not users.verify_login(current_user.username, pw):
-            print("Error: Incorrect password")
-            return False
         # Delete the pictures first: once the account is gone they can't be matched to it
         for row in clothing.getAllClothing(user_id):
             delete_picture_if_any(user_id, row[0])

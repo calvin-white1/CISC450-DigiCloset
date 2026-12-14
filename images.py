@@ -61,30 +61,16 @@ def _storage_call(action):
         raise StorageError(f"Can't reach image storage. Check your internet connection. ({type(e).__name__})") from None
 
 
-def choose_image_file():
-    """Open the Windows "Open file" window showing only image files.
+def clean_path(file_path):
+    """Tidy up a path that was dragged or pasted into the terminal.
 
-    Returns the chosen file's path, or None if the user cancels.
-    tkinter is built into Python, so this needs no extra package.
+    Dragging a file into PowerShell can add "& " in front and quotes around it,
+    and "Copy as path" in File Explorer adds double quotes. This removes them.
     """
-    try:
-        import tkinter as tk
-        from tkinter import filedialog
-    except ImportError:
-        raise ValueError("The file picker isn't available here. Type or drag the file path instead.") from None
-
-    root = tk.Tk()
-    root.withdraw()                    # hide the empty tkinter window; we only want the picker
-    root.attributes("-topmost", True)  # show the picker in front of the terminal
-    try:
-        path = filedialog.askopenfilename(
-            parent=root,
-            title="Choose a picture of this clothing item",
-            filetypes=[("Images", "*.jpg *.jpeg *.png *.gif *.webp")],
-        )
-    finally:
-        root.destroy()                 # always close tkinter, even if something goes wrong
-    return path or None                # askopenfilename returns "" when cancelled
+    file_path = file_path.strip()
+    if file_path.startswith("& "):
+        file_path = file_path[2:].strip()
+    return file_path.strip('"').strip("'")
 
 
 def add_image(user_id, clothing_id, file_path):
@@ -94,7 +80,7 @@ def add_image(user_id, clothing_id, file_path):
     isn't a supported image type, or is too large.
     """
     _check_owner(user_id, clothing_id)
-    file_path = file_path.strip().strip('"')  # allow paths pasted with quotes
+    file_path = clean_path(file_path)
     if not os.path.isfile(file_path):
         raise ValueError("That file doesn't exist")
     ext = os.path.splitext(file_path)[1].lower()
