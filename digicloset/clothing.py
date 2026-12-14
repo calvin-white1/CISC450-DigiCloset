@@ -36,13 +36,9 @@ def getClothing(user_id, clothing_id):
             conn.close()
 
 def getClothingInCloset(user_id, closet_id):
-    """Return the clothing in one of the user's closets as
-    (clothing_id, type, color, material, user_id) rows, same shape as getAllClothing.
-
-    Raises ValueError if the closet isn't the user's.
-    """
-    if not closets.validateCloset(closet_id, user_id):
-        raise ValueError("Closet not found")
+    # Return only the items stored in this one closet. closet_id is matched in the
+    # WHERE clause, and user_id makes sure the closet belongs to this user (so one
+    # user can't read another user's closet).
     with get_connection() as conn:
         try:
             with conn.cursor() as cur:

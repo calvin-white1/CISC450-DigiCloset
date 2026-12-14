@@ -29,9 +29,34 @@ from digicloset import users
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 
-# The session cookie is signed with this secret. On Render set SECRET_KEY in the
-# environment; locally we fall back to a random key (sessions reset on restart).
-app.secret_key = os.getenv("SECRET_KEY") or os.urandom(32)
+# The session cookie is signed with this secret. It MUST be the same value across
+# every worker process and every restart, otherwise a cookie signed by one worker
+# is rejected by another and the user is bounced back to the login page right after
+# logging in. On Render, SECRET_KEY is set in the environment (see render.yaml).
+# Locally, we persist a random key to a file so page reloads and multiple workers
+# all share it (the file is gitignored).
+def _load_secret_key():
+    env_key = os.getenv("SECRET_KEY")
+    if env_key:
+        return env_key
+    key_file = os.path.join(os.path.dirname(__file__), ".flask_secret")
+    try:
+        with open(key_file, "r", encoding="utf-8") as f:
+            saved = f.read().strip()
+        if saved:
+            return saved
+    except FileNotFoundError:
+        pass
+    new_key = os.urandom(32).hex()
+    try:
+        with open(key_file, "w", encoding="utf-8") as f:
+            f.write(new_key)
+    except OSError:
+        pass  # read-only filesystem: fall back to an in-memory key for this process
+    return new_key
+
+
+app.secret_key = _load_secret_key()
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -154,9 +179,40 @@ for _exc in BACKEND_ERRORS:
 
 # ---------- Frontend ----------
 
+def _asset_version():
+    """A token that changes whenever app.js or style.css changes, so browsers fetch
+    the new files after a deploy instead of serving a stale cached copy."""
+    newest = 0.0
+    for name in ("app.js", "style.css", "index.html"):
+        try:
+            newest = max(newest, os.path.getmtime(os.path.join(app.static_folder, name)))
+        except OSError:
+            pass
+    return str(int(newest))
+
+
 @app.get("/")
 def index():
-    return send_from_directory(app.static_folder, "index.html")
+    """Serve index.html with a ?v=<version> added to the style and script links so a
+    new deploy busts the browser cache."""
+    with open(os.path.join(app.static_folder, "index.html"), "r", encoding="utf-8") as f:
+        html = f.read()
+    v = _asset_version()
+    html = html.replace('href="style.css"', f'href="style.css?v={v}"')
+    html = html.replace('src="app.js"', f'src="app.js?v={v}"')
+    resp = Response(html, mimetype="text/html")
+    # Never cache the HTML shell, so the versioned asset links are always current.
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp
+
+
+@app.after_request
+def _no_cache_js_css(resp):
+    """Tell the browser to revalidate app.js and style.css every time, so a stale
+    cached copy can't linger after the files change."""
+    if request.path.endswith((".js", ".css")):
+        resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return resp
 
 
 # ---------- Auth ----------
@@ -269,8 +325,13 @@ def closet_clothing(closet_id):
     uid = current_user_id()
     if not closets.validateCloset(closet_id, uid):
         return jsonify(error="Closet does not exist"), 400
-    rows = clothing.getClothingInCloset(uid, closet_id)
-    return jsonify(clothing=[clothing_dict(r) for r in rows])
+    rows = _clothing_in_closet(uid, closet_id)
+    result = []
+    for row in rows:
+        item = clothing_dict(row)
+        item["has_image"] = _safe_has_image(uid, row[0])
+        result.append(item)
+    return jsonify(clothing=result)
 
 
 # ---------- Clothing ----------
@@ -389,9 +450,18 @@ def create_outfit():
 
 @app.put("/api/outfits/<int:outfit_id>")
 @login_required
-def rename_outfit(outfit_id):
-    msg = outfits.rename_outfit(current_user_id(), outfit_id, text(body(), "name"))
-    return jsonify(message=msg)
+def update_outfit(outfit_id):
+    """Rename an outfit (body has "name") and/or move it to another closet
+    (body has "closet_id"). Either or both may be given."""
+    data = body()
+    messages = []
+    if data.get("closet_id") is not None:
+        messages.append(outfits.move_outfit(current_user_id(), outfit_id, data["closet_id"]))
+    if "name" in data:
+        messages.append(outfits.rename_outfit(current_user_id(), outfit_id, data.get("name", "")))
+    if not messages:
+        return jsonify(error="Nothing to update."), 400
+    return jsonify(message=" ".join(messages))
 
 
 @app.delete("/api/outfits/<int:outfit_id>")
