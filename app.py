@@ -456,9 +456,9 @@ def update_outfit(outfit_id):
     data = body()
     messages = []
     if data.get("closet_id") is not None:
-        messages.append(outfits.move_outfit(current_user_id(), outfit_id, data["closet_id"]))
+        messages.append(outfits.move_outfit(current_user_id(), outfit_id, number(data, "closet_id")))
     if "name" in data:
-        messages.append(outfits.rename_outfit(current_user_id(), outfit_id, data.get("name", "")))
+        messages.append(outfits.rename_outfit(current_user_id(), outfit_id, text(data, "name")))
     if not messages:
         return jsonify(error="Nothing to update."), 400
     return jsonify(message=" ".join(messages))
