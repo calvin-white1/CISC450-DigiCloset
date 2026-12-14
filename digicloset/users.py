@@ -1,8 +1,9 @@
-from db import get_connection
+from digicloset.db import get_connection
 import string
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from psycopg.errors import UniqueViolation
 
 
 class User:
@@ -55,6 +56,12 @@ def create_user(userName, password, email):
             )
             user_id = cursor.fetchone()[0]  # grab the new user's ID from the result
         conn.commit()  # save the insert permanently
+    except UniqueViolation as e:
+        # Someone else took this username/email between our check and the insert
+        conn.rollback()
+        if "email" in (e.diag.constraint_name or ""):
+            raise ValueError("Email already exists") from None
+        raise ValueError("Username already exists") from None
     except Exception:
         conn.rollback()  # undo the partial transaction if anything failed
         raise  # re-raise so the caller still sees the error
@@ -108,6 +115,123 @@ def verify_login(userName, password):
     return User(user_id, username, email)
 
 
+def update_password(user_id, old_password, new_password):
+    """Change a user's password after checking their current one.
+
+    Raises ValueError if the user doesn't exist, the current password is wrong,
+    or the new password breaks the password rules.
+    """
+    # Get the stored hash so we can check the current password
+    with get_connection() as conn, conn.cursor() as cursor:
+        cursor.execute('SELECT password FROM "Users" WHERE user_id = %s', (user_id,))
+        row = cursor.fetchone()
+    if row is None:
+        raise ValueError("User does not exist")
+
+    try:
+        ph.verify(row[0], old_password)  # compares against the Argon2 hash
+    except VerifyMismatchError:
+        raise ValueError("Current password is incorrect") from None
+
+    validate_password(new_password)  # same rules as sign-up (raises ValueError)
+    if new_password == old_password:
+        raise ValueError("New password must be different from the current one")
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                'UPDATE "Users" SET password = %s WHERE user_id = %s',
+                (ph.hash(new_password), user_id),  # store the hash, never the plain text
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return "Password updated successfully"
+
+
+def update_email(user_id, new_email):
+    """Change a user's email address.
+
+    Raises ValueError if the user doesn't exist, the email is invalid,
+    or another account already uses it.
+    """
+    new_email = new_email.strip().lower()  # store emails the same way create_user does
+    validate_email(new_email)
+
+    user = get_user(user_id)
+    if user is None:
+        raise ValueError("User does not exist")
+    if new_email == user.email:
+        return "That is already your email"  # nothing to change, so not an error
+    if email_exists(new_email):
+        raise ValueError("Email already exists")
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                'UPDATE "Users" SET email = %s WHERE user_id = %s',
+                (new_email, user_id),
+            )
+            if cursor.rowcount == 0:  # the user was deleted after our check
+                raise ValueError("User does not exist")
+        conn.commit()
+    except UniqueViolation:
+        # Another account took this email between our check and the update
+        conn.rollback()
+        raise ValueError("Email already exists") from None
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return "Email updated successfully"
+
+
+def delete_user(user_id, password):
+    """Delete a user's account and all of their data, after checking their password.
+
+    The database's ON DELETE CASCADE rules remove the user's closets, which removes
+    their Storage, Outfits, Wearing and Usage rows. Clothing isn't linked to Users
+    directly, so the user's clothing is deleted first, in the same transaction.
+    Raises ValueError if the user doesn't exist or the password is wrong.
+    """
+    with get_connection() as conn, conn.cursor() as cursor:
+        cursor.execute('SELECT password FROM "Users" WHERE user_id = %s', (user_id,))
+        row = cursor.fetchone()
+    if row is None:
+        raise ValueError("User does not exist")
+    try:
+        ph.verify(row[0], password)  # require the password so accounts aren't deleted by accident
+    except VerifyMismatchError:
+        raise ValueError("Password is incorrect") from None
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cursor:
+            # 1. Delete every clothing item stored in any of this user's closets
+            cursor.execute(
+                'DELETE FROM "Clothing" WHERE clothing_id IN ('
+                '  SELECT s.clothing_id FROM "Storage" s'
+                '  JOIN "Closet" c ON c.closet_id = s.closet_id'
+                '  WHERE c.user_id = %s)',
+                (user_id,),
+            )
+            # 2. Delete the user; cascades remove closets, outfits and wear history
+            cursor.execute('DELETE FROM "Users" WHERE user_id = %s', (user_id,))
+        conn.commit()  # both deletes are saved together, or neither is
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return "Account deleted successfully"
+
+
 def email_exists(email):
     """Return True if a user already has this email (case-insensitive)."""
     email = email.strip().lower()  # match how create_user stores it
@@ -128,8 +252,8 @@ def userName_exists(userName):
 def validate_password(password):
     if len(password) < 8:
         raise ValueError("Password must be at least 8 characters long")
-    if len(password) > 64:
-        raise ValueError("Password must be 64 characters or fewer")
+    if len(password) > 12:
+        raise ValueError("Password must be 12 characters or fewer")
     if not any(char.isdigit() for char in password):
         raise ValueError("Password must contain at least one digit")
     if not any(char.isupper() for char in password):

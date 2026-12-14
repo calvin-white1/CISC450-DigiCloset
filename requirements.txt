@@ -1,0 +1,21 @@
+# Python packages Digi Closet needs. Works on Windows and Mac (and Linux).
+# Needs Python 3.10 or newer. Install them (see the README for the full steps):
+#   Windows:  py -m pip install -r requirements.txt
+#   Mac:      python3 -m pip install -r requirements.txt
+#
+# The database and picture-storage passwords are NOT here: they go in a .env file
+# in this folder (DATABASE_URL, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
+# AWS_ENDPOINT_URL_S3, AWS_REGION), which is kept out of git.
+#
+# Nothing else needs downloading: the file-choosing window uses PowerShell on Windows
+# and osascript on a Mac, which both come with the computer.
+
+# --- Command-line app and website ---
+psycopg[binary]>=3.2,<4     # connects to the PostgreSQL database on Neon ("binary" = no compiler needed)
+python-dotenv>=1.0,<2       # reads the .env file
+argon2-cffi>=23.1           # hashes and checks passwords
+boto3>=1.34,<2              # uploads and downloads clothing pictures (Neon Object Storage)
+
+# --- Website only ---
+Flask>=3.0,<4               # the web server (python app.py)
+gunicorn>=23.0,<24; sys_platform != "win32"   # web server used on Render (Linux); it doesn't run on Windows, so it is skipped there

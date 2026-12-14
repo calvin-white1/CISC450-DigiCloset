@@ -7,8 +7,8 @@ Every function takes user_id first and checks the user owns the item/closet.
 """
 from psycopg.errors import UniqueViolation
 
-from db import get_connection
-import closets
+from digicloset.db import get_connection
+from digicloset import closets
 
 
 def getClothing(user_id, clothing_id):

@@ -50,7 +50,7 @@ ALTER TABLE "Storage" RENAME CONSTRAINT "FK_Storage_Clothing_ID" TO "FK_Storage_
 -- ------------------------------------------- automatically named constraints
 -- Postgres named the CHECK / UNIQUE / NOT NULL constraints after the old columns,
 -- e.g. "Closet_Closet_ID_check". Rename each to what Postgres would generate today,
--- e.g. "Closet_closet_id_check", so a fresh build from digicloset_schema.sql matches.
+-- e.g. "Closet_closet_id_check", so a fresh build from database/schema.sql matches.
 DO $$
 DECLARE
   r RECORD;
